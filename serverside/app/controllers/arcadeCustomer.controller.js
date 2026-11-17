@@ -1,4 +1,5 @@
 const db = require("../models/db");
+const { buildInvoiceHtml, saveInvoice } = require("../services/arcadeInvoice");
 
 const allowedPaymentMethods = ["cash", "bank_transfer", "card"];
 const firstDayOfCurrentMonth = () => {
@@ -101,7 +102,9 @@ exports.getCustomerById = async (req, res) => {
                COALESCE(
                  json_agg(json_build_object(
                    'fee_id', f.id,
-                   'allocated_amount', pa.allocated_amount
+                   'allocated_amount', pa.allocated_amount,
+                   'description', f.description,
+                   'issued_on', f.issued_on
                  )) FILTER (WHERE pa.fee_id IS NOT NULL),
                  '[]'::json
                ) AS allocations
@@ -519,7 +522,7 @@ exports.createPayment = async (req, res) => {
     client = await db.connect();
     await client.query("BEGIN");
 
-    const customerExists = await client.query("SELECT id FROM arcade_customers WHERE id = $1", [customerId]);
+    const customerExists = await client.query("SELECT id, name FROM arcade_customers WHERE id = $1", [customerId]);
     if (customerExists.rowCount === 0) {
       const error = new Error("Customer not found.");
       error.statusCode = 404;
@@ -544,7 +547,7 @@ exports.createPayment = async (req, res) => {
         }
 
         const feeCheck = await client.query(
-          `SELECT customer_id, amount FROM arcade_fees WHERE id = $1`,
+          `SELECT customer_id, amount, description, issued_on FROM arcade_fees WHERE id = $1`,
           [feeId],
         );
 
@@ -562,7 +565,12 @@ exports.createPayment = async (req, res) => {
         }
 
         totalAllocated += feeAmount;
-        validatedAllocations.push({ feeId, feeAmount });
+        validatedAllocations.push({
+          feeId,
+          feeAmount,
+          description: feeCheck.rows[0].description,
+          issuedOn: feeCheck.rows[0].issued_on,
+        });
       }
 
       if (totalAllocated > amount) {
@@ -580,6 +588,27 @@ exports.createPayment = async (req, res) => {
       `,
       [customerId, amount, paymentMethod, req.body?.paid_on || new Date().toISOString().slice(0, 10), req.body?.reference || null],
     );
+    const invoiceNumber = `AR-${customerId}-${paymentResult.rows[0].id}`;
+    const payment = { ...paymentResult.rows[0], invoice_number: invoiceNumber };
+    const invoiceAllocations = validatedAllocations.map((allocation) => ({
+      description: allocation.description,
+      allocated_amount: allocation.feeAmount,
+      issued_on: allocation.issuedOn,
+    }));
+    const invoicePath = await saveInvoice(
+      invoiceNumber,
+      buildInvoiceHtml({
+        customerName: customerExists.rows[0].name,
+        payment,
+        allocations: invoiceAllocations,
+      }),
+    );
+    await client.query(
+      `UPDATE arcade_payments
+       SET invoice_number = $2, invoice_path = $3
+       WHERE id = $1`,
+      [payment.id, invoiceNumber, invoicePath],
+    );
 
     for (const allocation of validatedAllocations) {
       await client.query(
@@ -595,7 +624,7 @@ exports.createPayment = async (req, res) => {
 
     return res.status(201).json({
       message: "Payment created successfully.",
-      payment: paymentResult.rows[0],
+      payment: { ...payment, invoice_path: invoicePath },
       allocations,
     });
   } catch (error) {
@@ -627,7 +656,7 @@ exports.updatePayment = async (req, res) => {
     client = await db.connect();
     await client.query("BEGIN");
     const existing = await client.query(
-      "SELECT customer_id, paid_on FROM arcade_payments WHERE id = $1 FOR UPDATE",
+      "SELECT p.customer_id, p.paid_on, p.invoice_number, c.name AS customer_name FROM arcade_payments p JOIN arcade_customers c ON c.id = p.customer_id WHERE p.id = $1 FOR UPDATE OF p",
       [paymentId],
     );
     if (existing.rowCount === 0) {
@@ -663,6 +692,7 @@ exports.updatePayment = async (req, res) => {
       throw error;
     }
 
+    const invoiceNumber = existing.rows[0].invoice_number || `AR-${customerId}-${paymentId}`;
     const result = await client.query(
       `UPDATE arcade_payments
        SET amount = $2, payment_method = $3, paid_on = $4, reference = $5, notes = NULL
@@ -678,8 +708,30 @@ exports.updatePayment = async (req, res) => {
         [paymentId, allocation.feeId, customerId, allocation.allocatedAmount],
       );
     }
+    const invoiceAllocationResult = await client.query(
+      `SELECT f.description, f.issued_on, pa.allocated_amount
+       FROM arcade_payment_allocations pa
+       JOIN arcade_fees f ON f.id = pa.fee_id
+       WHERE pa.payment_id = $1`,
+      [paymentId],
+    );
+    const payment = { ...result.rows[0], invoice_number: invoiceNumber };
+    const invoicePath = await saveInvoice(
+      invoiceNumber,
+      buildInvoiceHtml({
+        customerName: existing.rows[0].customer_name,
+        payment,
+        allocations: invoiceAllocationResult.rows,
+      }),
+    );
+    await client.query(
+      `UPDATE arcade_payments
+       SET invoice_number = $2, invoice_path = $3
+       WHERE id = $1`,
+      [paymentId, invoiceNumber, invoicePath],
+    );
     await client.query("COMMIT");
-    return res.status(200).json({ message: "Payment updated successfully.", payment: result.rows[0], allocations: validatedAllocations });
+    return res.status(200).json({ message: "Payment updated successfully.", payment: { ...payment, invoice_path: invoicePath }, allocations: validatedAllocations });
   } catch (error) {
     if (client) await client.query("ROLLBACK").catch(() => {});
     return res.status(error.statusCode || 500).json({ message: error.message || "Unable to update payment." });
@@ -958,7 +1010,7 @@ exports.getDashboardStats = async (req, res) => {
   }
 
   try {
-    const [customerStats, totals, monthly] = await Promise.all([
+    const [customerStats, totals, monthly, profitLoss] = await Promise.all([
       db.query(
         `
           SELECT
@@ -1014,12 +1066,87 @@ exports.getDashboardStats = async (req, res) => {
         `,
         [year],
       ),
+      db.query(
+        `
+          WITH months AS (
+            SELECT generate_series(1, 12)::int AS month
+          ), arcade_income AS (
+            SELECT EXTRACT(MONTH FROM paid_on)::int AS month, SUM(amount) AS total
+            FROM arcade_payments
+            WHERE paid_on >= make_date($1, 1, 1)
+              AND paid_on < make_date($1 + 1, 1, 1)
+            GROUP BY 1
+          ), sparkles_income AS (
+            SELECT EXTRACT(MONTH FROM payment_date)::int AS month,
+                   SUM(amount_cash + amount_card) AS total
+            FROM sparkles_daily_payments
+            WHERE payment_date >= make_date($1, 1, 1)
+              AND payment_date < make_date($1 + 1, 1, 1)
+            GROUP BY 1
+          ), manual_expenses AS (
+            SELECT EXTRACT(MONTH FROM expense_date)::int AS month, SUM(amount) AS total
+            FROM arcade_payable_expenses
+            WHERE expense_type = 'manual'
+              AND expense_date >= make_date($1, 1, 1)
+              AND expense_date < make_date($1 + 1, 1, 1)
+            GROUP BY 1
+          ), annual_expenses AS (
+            SELECT SUM(ROUND(amount / 12, 2)) AS total
+            FROM arcade_payable_expenses
+            WHERE expense_type = 'annual' AND expense_year = $1
+          ), arcade_card_expenses AS (
+            SELECT EXTRACT(MONTH FROM paid_on)::int AS month,
+                   ROUND(SUM(amount) * 0.022, 2) AS total
+            FROM arcade_payments
+            WHERE payment_method = 'card'
+              AND paid_on >= make_date($1, 1, 1)
+              AND paid_on < make_date($1 + 1, 1, 1)
+            GROUP BY 1
+          ), sparkles_card_expenses AS (
+            SELECT EXTRACT(MONTH FROM payment_date)::int AS month,
+                   ROUND(SUM(amount_card) * 0.022, 2) AS total
+            FROM sparkles_daily_payments
+            WHERE payment_date >= make_date($1, 1, 1)
+              AND payment_date < make_date($1 + 1, 1, 1)
+            GROUP BY 1
+          ), monthly_totals AS (
+            SELECT months.month,
+                   COALESCE(arcade_income.total, 0) AS arcade_income,
+                   COALESCE(sparkles_income.total, 0) AS sparkles_income,
+                   COALESCE(manual_expenses.total, 0) AS manual_expenses,
+                   COALESCE(annual_expenses.total, 0) AS annual_expenses,
+                   COALESCE(arcade_card_expenses.total, 0)
+                     + COALESCE(sparkles_card_expenses.total, 0) AS card_processing
+            FROM months
+            LEFT JOIN arcade_income USING (month)
+            LEFT JOIN sparkles_income USING (month)
+            LEFT JOIN manual_expenses USING (month)
+            LEFT JOIN arcade_card_expenses USING (month)
+            LEFT JOIN sparkles_card_expenses USING (month)
+            CROSS JOIN annual_expenses
+          )
+          SELECT month,
+                 arcade_income,
+                 sparkles_income,
+                 arcade_income + sparkles_income AS total_income,
+                 manual_expenses,
+                 annual_expenses,
+                 card_processing,
+                 manual_expenses + annual_expenses + card_processing AS total_expenses,
+                 arcade_income + sparkles_income - manual_expenses
+                   - annual_expenses - card_processing AS net_profit
+          FROM monthly_totals
+          ORDER BY month
+        `,
+        [year],
+      ),
     ]);
 
     return res.status(200).json({
       year,
       summary: { ...customerStats.rows[0], ...totals.rows[0] },
       months: monthly.rows,
+      profit_loss: profitLoss.rows,
     });
   } catch (error) {
     return res.status(500).json({ message: error.message || "Unable to load dashboard statistics." });

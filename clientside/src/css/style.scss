@@ -501,6 +501,26 @@ $rhs-charcoal: #25282a;
 .arcade-month-table td {
   white-space: nowrap;
 }
+.arcade-profit-loss-table thead {
+  background: $rhs-navy-blue;
+  color: #fff;
+}
+.arcade-profit-loss-table th,
+.arcade-profit-loss-table td {
+  vertical-align: middle;
+}
+.arcade-profit-loss-table tfoot {
+  border-top: 2px solid $soft-border;
+  background: #f3f7fc;
+}
+.arcade-profit-loss-positive {
+  color: $primary-green !important;
+  font-weight: 700;
+}
+.arcade-profit-loss-negative {
+  color: $danger-red !important;
+  font-weight: 700;
+}
 
 .arcade-summary-grid {
   display: grid;

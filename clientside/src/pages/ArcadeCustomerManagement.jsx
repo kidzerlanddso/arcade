@@ -16,6 +16,17 @@ const currency = (value) =>
     style: "currency",
     currency: "AED",
   });
+const formatReferenceMonth = (value) => {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(value || ""));
+  if (!match) return String(value || "");
+  const month = Number(match[2]);
+  return month >= 1 && month <= 12
+    ? `${new Date(Date.UTC(Number(match[1]), month - 1)).toLocaleString(
+        "en",
+        { month: "short", timeZone: "UTC" },
+      )}${match[1].slice(-2)}`
+    : String(value);
+};
 
 function ArcadeCustomerManagement() {
   const navigate = useNavigate();
@@ -298,9 +309,14 @@ function ArcadeCustomerManagement() {
   };
   const generateInvoice = () => {
     if (!selectedPayments.length) return;
-    const timestamp = new Date();
-    const stamp = `${timestamp.getFullYear()}${String(timestamp.getMonth() + 1).padStart(2, "0")}${String(timestamp.getDate()).padStart(2, "0")}-${String(timestamp.getHours()).padStart(2, "0")}${String(timestamp.getMinutes()).padStart(2, "0")}${String(timestamp.getSeconds()).padStart(2, "0")}`;
-    setInvoiceNumber(`AR-${selectedId}-${stamp}`);
+    const sortedPayments = [...selectedPayments].sort(
+      (first, second) => Number(first.id) - Number(second.id),
+    );
+    setInvoiceNumber(
+      sortedPayments.length === 1 && sortedPayments[0].invoice_number
+        ? sortedPayments[0].invoice_number
+        : `AR-${selectedId}-${sortedPayments.map((payment) => payment.id).join("-")}`,
+    );
     setInvoiceOpen(true);
   };
   const openCustomerForm = (customer = null) => {
@@ -1206,42 +1222,83 @@ function ArcadeCustomerManagement() {
                   <tr>
                     <th>Payment date</th>
                     <th>Mode of payment</th>
+                    <th>Fee description</th>
                     <th>Month</th>
                     <th className="arcade-invoice-amount">Amount</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {selectedPayments.map((payment) => (
-                    <tr key={payment.id}>
-                      <td>
-                        {new Date(
-                          `${String(payment.paid_on).slice(0, 10)}T00:00:00`,
-                        ).toLocaleDateString()}
-                      </td>
-                      <td>
-                        {payment.payment_method === "bank_transfer"
-                          ? "Bank transfer"
-                          : payment.payment_method === "card"
-                            ? "Card"
-                            : "Cash"}
-                      </td>
-                      <td>
-                        {payment.reference && (
-                          <small className="arcade-invoice-subline">
-                            {" "}
-                            {payment.reference}
-                          </small>
-                        )}
-                      </td>
-                      <td className="arcade-invoice-amount">
-                        {currency(payment.amount)}
-                      </td>
-                    </tr>
-                  ))}
+                  {selectedPayments.flatMap((payment) => {
+                    const allocations = payment.allocations || [];
+                    const allocatedTotal = allocations.reduce(
+                      (total, allocation) =>
+                        total + Number(allocation.allocated_amount || 0),
+                      0,
+                    );
+                    const rows = allocations.length
+                      ? allocations.map((allocation, index) => ({
+                          key: `${payment.id}-${allocation.fee_id || index}`,
+                          payment,
+                          description: allocation.description || "Fee",
+                          month: allocation.issued_on
+                            ? String(allocation.issued_on).slice(0, 7)
+                            : payment.reference,
+                          amount: allocation.allocated_amount,
+                        }))
+                      : [
+                          {
+                            key: `${payment.id}-payment`,
+                            payment,
+                            description: "Payment",
+                            month: payment.reference,
+                            amount: payment.amount,
+                          },
+                        ];
+                    const unallocatedAmount = Number(
+                      (Number(payment.amount || 0) - allocatedTotal).toFixed(2),
+                    );
+                    if (allocations.length && unallocatedAmount > 0) {
+                      rows.push({
+                        key: `${payment.id}-unallocated`,
+                        payment,
+                        description: "Unallocated payment",
+                        month: payment.reference,
+                        amount: unallocatedAmount,
+                      });
+                    }
+
+                    return rows.map(({ key, payment: rowPayment, description, month, amount }) => (
+                      <tr key={key}>
+                        <td>
+                          {new Date(
+                            `${String(rowPayment.paid_on).slice(0, 10)}T00:00:00`,
+                          ).toLocaleDateString()}
+                        </td>
+                        <td>
+                          {rowPayment.payment_method === "bank_transfer"
+                            ? "Bank transfer"
+                            : rowPayment.payment_method === "card"
+                              ? "Card"
+                              : "Cash"}
+                        </td>
+                        <td>{description}</td>
+                        <td>
+                          {month && (
+                            <small className="arcade-invoice-subline">
+                              {formatReferenceMonth(month)}
+                            </small>
+                          )}
+                        </td>
+                        <td className="arcade-invoice-amount">
+                          {currency(amount)}
+                        </td>
+                      </tr>
+                    ));
+                  })}
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th colSpan="3">Total selected payments</th>
+                    <th colSpan="4">Total selected payments</th>
                     <th className="arcade-invoice-amount">
                       {currency(
                         selectedPayments.reduce(

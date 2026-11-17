@@ -12,23 +12,24 @@ const formatMoney = (value) =>
 function ArcadeDashboard() {
   const [year, setYear] = useState(currentYear);
   const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [completedYear, setCompletedYear] = useState(null);
   const [error, setError] = useState("");
+  const loading = completedYear !== year;
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError("");
-    setStats(null);
     api.get("/arcade/dashboard/stats", { params: { year } })
       .then((response) => {
-        if (active) setStats(response.data);
+        if (active) {
+          setStats(response.data);
+          setError("");
+        }
       })
       .catch((requestError) => {
         if (active) setError(requestError.response?.data?.message || "Unable to load dashboard statistics.");
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active) setCompletedYear(year);
       });
     return () => { active = false; };
   }, [year]);
@@ -39,6 +40,7 @@ function ArcadeDashboard() {
   }, [stats]);
 
   const months = stats?.months || [];
+  const profitLoss = stats?.profit_loss || [];
   const summary = stats?.summary || {};
 
   return (
@@ -104,6 +106,90 @@ function ArcadeDashboard() {
                 const payments = Number(month.payments || 0);
                 return <tr key={month.month}><th scope="row">{monthName}</th><td>{formatMoney(fees)}</td><td>{formatMoney(payments)}</td><td>{formatMoney(fees - payments)}</td></tr>;
               })}</tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="arcade-section">
+          <div className="arcade-section-heading">
+            <div>
+              <h2>Profit &amp; loss</h2>
+              <p>
+                Monthly income from KL Arcade and Sparkles, less recorded
+                expenses and card processing fees.
+              </p>
+            </div>
+          </div>
+          <div className="table-responsive">
+            <table className="table arcade-month-table arcade-profit-loss-table">
+              <thead>
+                <tr>
+                  <th>Month</th>
+                  <th>KL Arcade income</th>
+                  <th>Sparkles income</th>
+                  <th>Total income</th>
+                  <th>Manual expenses</th>
+                  <th>Annual average</th>
+                  <th>Card processing</th>
+                  <th>Total expenses</th>
+                  <th>Net profit / loss</th>
+                </tr>
+              </thead>
+              <tbody>
+                {profitLoss.map((month) => {
+                  const monthName = new Date(
+                    year,
+                    Number(month.month) - 1,
+                    1,
+                  ).toLocaleString(undefined, { month: "long" });
+                  const netProfit = Number(month.net_profit || 0);
+                  return (
+                    <tr key={month.month}>
+                      <th scope="row">{monthName}</th>
+                      <td>{formatMoney(month.arcade_income)}</td>
+                      <td>{formatMoney(month.sparkles_income)}</td>
+                      <td>{formatMoney(month.total_income)}</td>
+                      <td>{formatMoney(month.manual_expenses)}</td>
+                      <td>{formatMoney(month.annual_expenses)}</td>
+                      <td>{formatMoney(month.card_processing)}</td>
+                      <td>{formatMoney(month.total_expenses)}</td>
+                      <td
+                        className={
+                          netProfit < 0
+                            ? "arcade-profit-loss-negative"
+                            : "arcade-profit-loss-positive"
+                        }
+                      >
+                        {formatMoney(netProfit)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">Year total</th>
+                  {[
+                    "arcade_income",
+                    "sparkles_income",
+                    "total_income",
+                    "manual_expenses",
+                    "annual_expenses",
+                    "card_processing",
+                    "total_expenses",
+                    "net_profit",
+                  ].map((key) => (
+                    <th key={key}>
+                      {formatMoney(
+                        profitLoss.reduce(
+                          (total, month) => total + Number(month[key] || 0),
+                          0,
+                        ),
+                      )}
+                    </th>
+                  ))}
+                </tr>
+              </tfoot>
             </table>
           </div>
         </section>

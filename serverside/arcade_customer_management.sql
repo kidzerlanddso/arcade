@@ -41,9 +41,15 @@ CREATE TABLE IF NOT EXISTS arcade_payments (
     payment_method VARCHAR(30) NOT NULL CHECK (payment_method IN ('cash', 'bank_transfer', 'card')),
     paid_on DATE NOT NULL DEFAULT CURRENT_DATE,
     reference VARCHAR(120),
+    invoice_number VARCHAR(80),
+    invoice_path TEXT,
     notes TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS arcade_payments_invoice_number_idx
+    ON arcade_payments (invoice_number)
+    WHERE invoice_number IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS arcade_payment_allocations (
     payment_id BIGINT NOT NULL REFERENCES arcade_payments(id) ON DELETE CASCADE,

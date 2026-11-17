@@ -64,7 +64,52 @@ const uploadProfileImage = (filePath, buffer, contentType) =>
 const uploadTeacherAvatar = (filePath, buffer, contentType) =>
   uploadToBucket(config.teacherAvatarBucket, filePath, buffer, contentType);
 
+async function uploadInvoice(filePath, buffer) {
+  if (!config.secretKey) {
+    const uploadDir = path.join(__dirname, "..", "..", "uploads");
+    const targetPath = path.join(uploadDir, filePath.replace(/\//g, path.sep));
+    const uploadBuffer = Buffer.from(buffer);
+
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    fs.writeFileSync(targetPath, uploadBuffer);
+    return filePath;
+  }
+
+  const supabase = getSupabaseClient();
+  const { error: bucketError } = await supabase.storage.getBucket(config.invoiceBucket);
+  if (bucketError) {
+    if (bucketError.statusCode !== "404") {
+      throw bucketError;
+    }
+
+    const { error: createError } = await supabase.storage.createBucket(
+      config.invoiceBucket,
+      { public: false, allowedMimeTypes: ["text/html"] },
+    );
+    if (
+      createError &&
+      createError.statusCode !== "409" &&
+      !/already exists/i.test(createError.message || "")
+    ) {
+      throw createError;
+    }
+  }
+
+  const uploadBuffer = Buffer.from(buffer);
+  const { error } = await supabase.storage
+    .from(config.invoiceBucket)
+    .upload(filePath, uploadBuffer, {
+      contentType: "text/html; charset=utf-8",
+      upsert: true,
+      cacheControl: "3600",
+    });
+  if (error) {
+    throw error;
+  }
+}
+
 module.exports = {
   uploadProfileImage,
   uploadTeacherAvatar,
+  uploadInvoice,
 };

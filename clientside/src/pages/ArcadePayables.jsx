@@ -42,6 +42,7 @@ function ArcadePayables() {
   });
   const [form, setForm] = useState(emptyExpense);
   const [editingId, setEditingId] = useState(null);
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
   const [completedQuery, setCompletedQuery] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -74,6 +75,19 @@ function ArcadePayables() {
       active = false;
     };
   }, [selectedMonth, reloadKey, queryKey]);
+
+  useEffect(() => {
+    if (!expenseModalOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape" && !saving) {
+        setExpenseModalOpen(false);
+        setForm(emptyExpense());
+        setEditingId(null);
+      }
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [expenseModalOpen, saving]);
 
   const annualAmount = form.expense_type === "annual";
   const manualExpenses = report.expenses.filter(
@@ -133,6 +147,7 @@ function ArcadePayables() {
       setReloadKey((key) => key + 1);
       setNotice(editingId ? "Expense updated." : "Expense added.");
       resetForm();
+      setExpenseModalOpen(false);
     } catch (requestError) {
       setError(
         requestError.response?.data?.message || "Unable to save the expense.",
@@ -158,9 +173,20 @@ function ArcadePayables() {
     });
     setError("");
     setNotice("");
-    document
-      .getElementById("payables-expense-form")
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setExpenseModalOpen(true);
+  };
+
+  const openNewExpense = () => {
+    resetForm();
+    setError("");
+    setNotice("");
+    setExpenseModalOpen(true);
+  };
+
+  const closeExpenseModal = () => {
+    if (saving) return;
+    setExpenseModalOpen(false);
+    resetForm();
   };
 
   const deleteExpense = async (expense) => {
@@ -185,10 +211,17 @@ function ArcadePayables() {
         <div>
           <p className="arcade-eyebrow">KIDZERLAND · ARCADE</p>
           <h1>Payables</h1>
-          <p>Track operating expenses and card processing costs by month.</p>
+        </div>
+        <div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={openNewExpense}
+          >
+            Add an expense
+          </button>
         </div>
         <label className="arcade-month-picker" htmlFor="payables-month">
-          Reporting month
           <select
             id="payables-month"
             value={selectedMonth}
@@ -236,132 +269,10 @@ function ArcadePayables() {
       <section className="arcade-section">
         <div className="arcade-section-heading">
           <div>
-            <h2>{editingId ? "Edit expense" : "Add an expense"}</h2>
-            <p>
-              Annual amounts are allocated evenly across the 12 months of the
-              selected year.
-            </p>
-          </div>
-        </div>
-        <form
-          id="payables-expense-form"
-          className="arcade-form arcade-payables-form"
-          onSubmit={submitExpense}
-        >
-          <label>
-            Expense type
-            <select
-              value={form.expense_type}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  expense_type: event.target.value,
-                }))
-              }
-            >
-              <option value="manual">Manual expense</option>
-              <option value="annual">Annual expense</option>
-            </select>
-          </label>
-          <label>
-            Description
-            <input
-              type="text"
-              maxLength={255}
-              value={form.description}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  description: event.target.value,
-                }))
-              }
-              placeholder="e.g. Utilities, rent, supplies"
-              required
-            />
-          </label>
-          <label>
-            {annualAmount ? "Annual amount (AED)" : "Amount (AED)"}
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={form.amount}
-              onChange={(event) =>
-                setForm((current) => ({
-                  ...current,
-                  amount: event.target.value,
-                }))
-              }
-              required
-            />
-          </label>
-          {annualAmount ? (
-            <label>
-              Applies to year
-              <input
-                type="number"
-                min="2000"
-                max="2100"
-                value={form.expense_year}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    expense_year: event.target.value,
-                  }))
-                }
-                required
-              />
-            </label>
-          ) : (
-            <label>
-              Expense date
-              <input
-                type="date"
-                value={form.expense_date}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    expense_date: event.target.value,
-                  }))
-                }
-                required
-              />
-            </label>
-          )}
-          <div className="arcade-payables-form-actions">
-            {annualAmount && form.amount && (
-              <p className="arcade-muted">
-                Monthly average: {currency(Number(form.amount) / 12)}
-              </p>
-            )}
-            {editingId && (
-              <button
-                type="button"
-                className="btn btn-outline-secondary"
-                onClick={resetForm}
-                disabled={saving}
-              >
-                Cancel edit
-              </button>
-            )}
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving
-                ? "Saving…"
-                : editingId
-                  ? "Save changes"
-                  : "Add expense"}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      <section className="arcade-section">
-        <div className="arcade-section-heading">
-          <div>
             <h2>{formatMonth(selectedMonth)} expenses</h2>
             <p>
-              Card fees are calculated from recorded card receipts for KL
-              Arcade and Sparkles.
+              Card fees are calculated from recorded card receipts for KL Arcade
+              and Sparkles.
             </p>
           </div>
         </div>
@@ -413,8 +324,8 @@ function ArcadePayables() {
                     <td>{expense.description}</td>
                     <td>Annual average</td>
                     <td>
-                      {expense.expense_year}: {currency(expense.annual_amount)} /
-                      12
+                      {expense.expense_year}: {currency(expense.annual_amount)}{" "}
+                      / 12
                     </td>
                     <td className="text-end">{currency(expense.amount)}</td>
                     <td>
@@ -448,7 +359,9 @@ function ArcadePayables() {
                       {currency(payment.expense_amount)}
                     </td>
                     <td>
-                      <span className="arcade-payables-automatic">Automatic</span>
+                      <span className="arcade-payables-automatic">
+                        Automatic
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -474,6 +387,154 @@ function ArcadePayables() {
           </div>
         )}
       </section>
+
+      {expenseModalOpen && (
+        <div
+          className="modal-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeExpenseModal();
+          }}
+        >
+          <section
+            className="modal-card arcade-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="payables-expense-title"
+          >
+            <div className="modal-header">
+              <h2 id="payables-expense-title">
+                {editingId ? "Edit expense" : "Add an expense"}
+              </h2>
+              <button
+                type="button"
+                className="close-button"
+                onClick={closeExpenseModal}
+                aria-label="Close"
+                disabled={saving}
+              >
+                ×
+              </button>
+            </div>
+            {error && (
+              <p className="alert alert-danger" role="alert">
+                {error}
+              </p>
+            )}
+            <form
+              id="payables-expense-form"
+              className="arcade-form arcade-payables-form"
+              onSubmit={submitExpense}
+            >
+              <label>
+                Expense type
+                <select
+                  value={form.expense_type}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      expense_type: event.target.value,
+                    }))
+                  }
+                >
+                  <option value="manual">Manual expense</option>
+                  <option value="annual">Annual expense</option>
+                </select>
+              </label>
+              <label>
+                Description
+                <input
+                  type="text"
+                  maxLength={255}
+                  value={form.description}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      description: event.target.value,
+                    }))
+                  }
+                  placeholder="e.g. Utilities, rent, supplies"
+                  required
+                />
+              </label>
+              <label>
+                {annualAmount ? "Annual amount (AED)" : "Amount (AED)"}
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={form.amount}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      amount: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </label>
+              {annualAmount ? (
+                <label>
+                  Applies to year
+                  <input
+                    type="number"
+                    min="2000"
+                    max="2100"
+                    value={form.expense_year}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        expense_year: event.target.value,
+                      }))
+                    }
+                    required
+                  />
+                </label>
+              ) : (
+                <label>
+                  Expense date
+                  <input
+                    type="date"
+                    value={form.expense_date}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        expense_date: event.target.value,
+                      }))
+                    }
+                    required
+                  />
+                </label>
+              )}
+              <div className="arcade-payables-form-actions">
+                {annualAmount && form.amount && (
+                  <p className="arcade-muted">
+                    Monthly average: {currency(Number(form.amount) / 12)}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={closeExpenseModal}
+                  disabled={saving}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={saving}
+                >
+                  {saving
+                    ? "Saving…"
+                    : editingId
+                      ? "Save changes"
+                      : "Add expense"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
