@@ -27,6 +27,7 @@ function ArcadeReceivables() {
   const [months, setMonths] = useState([currentMonth()]);
   const [payments, setPayments] = useState([]);
   const [feeComparison, setFeeComparison] = useState([]);
+  const [customerListExpanded, setCustomerListExpanded] = useState(false);
   const [completedQuery, setCompletedQuery] = useState("");
   const [error, setError] = useState("");
   const queryKey = `${source}:${selectedMonth}:${paymentMethod}`;
@@ -198,61 +199,76 @@ function ArcadeReceivables() {
                   </article>
                 </div>
 
-                <h3 className="arcade-report-subheading">
-                  Expected fees vs actual received by customer
-                </h3>
-                {feeComparison.length ? (
-                  <div className="table-responsive">
-                    <table className="table arcade-received-table">
-                      <thead>
-                        <tr>
-                          <th>Customer</th>
-                          <th className="text-end">Expected fees</th>
-                          <th className="text-end">Actual received</th>
-                          <th className="text-end">Outstanding / overpaid</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {feeComparison.map((customer) => {
-                          const difference = Number(customer.difference || 0);
-                          return (
-                            <tr key={customer.customer_id}>
-                              <td>{customer.customer_name}</td>
-                              <td className="text-end">
-                                {currency(customer.expected_fees)}
-                              </td>
-                              <td className="text-end">
-                                {currency(customer.received)}
-                              </td>
-                              <td
-                                className={`text-end ${difference > 0 ? "arcade-comparison-shortfall-text" : "arcade-comparison-covered-text"}`}
-                              >
-                                {difference < 0
-                                  ? `Overpaid ${currency(Math.abs(difference))}`
-                                  : currency(difference)}
-                              </td>
+                <div className="d-flex align-items-center justify-content-between gap-3">
+                  <h3 className="arcade-report-subheading">List of customers</h3>
+                  <button
+                    type="button"
+                    className="btn btn-outline-primary btn-sm"
+                    aria-expanded={customerListExpanded}
+                    aria-controls="receivables-customer-list"
+                    onClick={() =>
+                      setCustomerListExpanded((expanded) => !expanded)
+                    }
+                  >
+                    {customerListExpanded ? "Hide customers" : "Show customers"}
+                  </button>
+                </div>
+                {customerListExpanded && (
+                  <div id="receivables-customer-list">
+                    {feeComparison.length ? (
+                      <div className="table-responsive">
+                        <table className="table arcade-received-table">
+                          <thead>
+                            <tr>
+                              <th>Customer</th>
+                              <th className="text-end">Expected fees</th>
+                              <th className="text-end">Actual received</th>
+                              <th className="text-end">Outstanding / overpaid</th>
                             </tr>
-                          );
-                        })}
-                      </tbody>
-                      <tfoot>
-                        <tr>
-                          <th>Total</th>
-                          <th className="text-end">{currency(expectedFees)}</th>
-                          <th className="text-end">{currency(totalReceived)}</th>
-                          <th className="text-end">
-                            {receivablesGap < 0
-                              ? `Overpaid ${currency(Math.abs(receivablesGap))}`
-                              : currency(receivablesGap)}
-                          </th>
-                        </tr>
-                      </tfoot>
-                    </table>
+                          </thead>
+                          <tbody>
+                            {feeComparison.map((customer) => {
+                              const difference = Number(customer.difference || 0);
+                              return (
+                                <tr key={customer.customer_id}>
+                                  <td>{customer.customer_name}</td>
+                                  <td className="text-end">
+                                    {currency(customer.expected_fees)}
+                                  </td>
+                                  <td className="text-end">
+                                    {currency(customer.received)}
+                                  </td>
+                                  <td
+                                    className={`text-end ${difference > 0 ? "arcade-comparison-shortfall-text" : "arcade-comparison-covered-text"}`}
+                                  >
+                                    {difference < 0
+                                      ? `Overpaid ${currency(Math.abs(difference))}`
+                                      : currency(difference)}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                          <tfoot>
+                            <tr>
+                              <th>Total</th>
+                              <th className="text-end">{currency(expectedFees)}</th>
+                              <th className="text-end">{currency(totalReceived)}</th>
+                              <th className="text-end">
+                                {receivablesGap < 0
+                                  ? `Overpaid ${currency(Math.abs(receivablesGap))}`
+                                  : currency(receivablesGap)}
+                              </th>
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="arcade-muted">
+                        No fees or payments were recorded for {formattedMonth(selectedMonth)}.
+                      </p>
+                    )}
                   </div>
-                ) : (
-                  <p className="arcade-muted">
-                    No fees or payments were recorded for {formattedMonth(selectedMonth)}.
-                  </p>
                 )}
 
                 <h3 className="arcade-report-subheading">Payment details</h3>

@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import api from "../api/axios";
-import GoogleSignInButton from "./GoogleSignInButton";
 
 const passwordRequirements = [
   { label: "At least 8 characters ", test: (password) => password.length >= 8 },
@@ -23,12 +22,7 @@ const passwordRequirements = [
 const isPasswordStrong = (password) =>
   passwordRequirements.every((rule) => rule.test(password));
 
-function Register({
-  isOpen,
-  onClose,
-  googleSignup,
-  onGoogleNeedsRegistration,
-}) {
+function Register({ isOpen, onClose }) {
   const [formData, setFormData] = useState({
     firstName: "",
     lastName: "",
@@ -48,29 +42,7 @@ function Register({
   });
   const [status, setStatus] = useState({ type: "", message: "" });
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [step, setStep] = useState(googleSignup ? 2 : 1);
-  const [registrationToken, setRegistrationToken] = useState(
-    googleSignup?.registrationToken || "",
-  );
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    if (googleSignup?.registrationToken) {
-      setRegistrationToken(googleSignup.registrationToken);
-      setStep(2);
-      setFormData((prev) => ({
-        ...prev,
-        firstName: googleSignup.profile?.firstName || "",
-        lastName: googleSignup.profile?.lastName || "",
-        email: googleSignup.profile?.email || "",
-      }));
-    }
-  }, [googleSignup, isOpen]);
-
-  const isGoogleSignup = Boolean(registrationToken);
+  const [step, setStep] = useState(1);
 
   if (!isOpen) return null;
 
@@ -95,27 +67,17 @@ function Register({
     event.preventDefault();
     setStatus({ type: "", message: "" });
 
-    if (!isGoogleSignup) {
-      if (!isPasswordStrong(formData.password)) {
-        setStatus({
-          type: "error",
-          message:
-            "Password must include at least 8 characters, uppercase, lowercase, a number, and a special character.",
-        });
-        return;
-      }
-
-      if (formData.password !== formData.confirmPassword) {
-        setStatus({ type: "error", message: "Passwords do not match." });
-        return;
-      }
-    }
-
-    if (isGoogleSignup && !String(formData.yearOfGraduation).trim()) {
+    if (!isPasswordStrong(formData.password)) {
       setStatus({
         type: "error",
-        message: "Year of graduation is required.",
+        message:
+          "Password must include at least 8 characters, uppercase, lowercase, a number, and a special character.",
       });
+      return;
+    }
+
+    if (formData.password !== formData.confirmPassword) {
+      setStatus({ type: "error", message: "Passwords do not match." });
       return;
     }
 
@@ -174,15 +136,7 @@ function Register({
       pathway,
     };
 
-    if (isGoogleSignup) {
-      if (!payload.firstname || !payload.lastname || !payload.email) {
-        setStatus({
-          type: "error",
-          message: "Google profile details are missing. Please sign in with Google again.",
-        });
-        return;
-      }
-    } else if (
+    if (
       !payload.firstname ||
       !payload.lastname ||
       !payload.username ||
@@ -199,21 +153,10 @@ function Register({
     setIsSubmitting(true);
 
     try {
-      const response = isGoogleSignup
-        ? await api.post("/auth/google/register", {
-            registrationToken,
-            year: payload.year,
-            student_id: payload.student_id,
-            pathway,
-          })
-        : await api.post("/auth/register", payload);
+      const response = await api.post("/auth/register", payload);
       setStatus({
         type: "success",
-        message:
-          response.data.message ||
-          (isGoogleSignup
-            ? "Registration submitted for admin approval."
-            : "Registration successful!"),
+        message: response.data.message || "Registration successful!",
       });
 
       window.setTimeout(() => {
@@ -438,76 +381,9 @@ function Register({
                 Next
               </button>
 
-              <div className="auth-divider">
-                <span>or</span>
-              </div>
-
-              <GoogleSignInButton
-                context="signup"
-                onNeedsRegistration={(payload) => {
-                  setRegistrationToken(payload.registrationToken);
-                  setStep(2);
-                  setFormData((prev) => ({
-                    ...prev,
-                    firstName: payload.profile?.firstName || "",
-                    lastName: payload.profile?.lastName || "",
-                    email: payload.profile?.email || "",
-                  }));
-                  onGoogleNeedsRegistration?.(payload);
-                }}
-                onLoginSuccess={() => {
-                  setStatus({
-                    type: "success",
-                    message: "Account already active. Redirecting to dashboard...",
-                  });
-                  window.setTimeout(() => {
-                    window.location.href = "/dashboard";
-                  }, 900);
-                }}
-              />
             </>
           ) : (
             <>
-              {isGoogleSignup && (
-                <>
-                  <p className="google-signup-summary">
-                    Signed in with Google as{" "}
-                    <strong>
-                      {formData.firstName} {formData.lastName}
-                    </strong>{" "}
-                    ({formData.email}). Complete your alumni details below for
-                    admin approval.
-                  </p>
-
-                  <div className="form-field">
-                    <label htmlFor="yearOfGraduation">
-                      Year of graduation<span className="required-mark">*</span>
-                    </label>
-                    <input
-                      id="yearOfGraduation"
-                      type="number"
-                      name="yearOfGraduation"
-                      value={formData.yearOfGraduation}
-                      placeholder="Year of graduation"
-                      onChange={handleChange}
-                      required
-                    />
-                  </div>
-
-                  <div className="form-field">
-                    <label htmlFor="studentId">Student ID</label>
-                    <input
-                      id="studentId"
-                      type="text"
-                      name="studentId"
-                      value={formData.studentId}
-                      placeholder="Student ID"
-                      onChange={handleChange}
-                    />
-                  </div>
-                </>
-              )}
-
               <div className=" form-field">
                 <label htmlFor="pathwayType">
                   Post-school pathway <span className="required-mark">*</span>
@@ -628,16 +504,14 @@ function Register({
               </p>
 
               <div className="register-actions">
-                {!isGoogleSignup && (
-                  <button
-                    className="register-button"
-                    type="button"
-                    onClick={() => setStep(1)}
-                    disabled={isSubmitting}
-                  >
-                    Back
-                  </button>
-                )}
+                <button
+                  className="register-button"
+                  type="button"
+                  onClick={() => setStep(1)}
+                  disabled={isSubmitting}
+                >
+                  Back
+                </button>
                 <button
                   className="register-button"
                   type="submit"
