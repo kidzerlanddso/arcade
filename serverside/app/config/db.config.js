@@ -1,11 +1,4 @@
-const dbPassword = process.env.DB_PASSWORD;
 const dbHost = process.env.DB_HOST || "localhost";
-
-if (typeof dbPassword !== "string" || dbPassword.length === 0) {
-  throw new Error(
-    "DB_PASSWORD is missing. Set it in serverside/.env before starting the server.",
-  );
-}
 
 if (/^https?:\/\//i.test(dbHost)) {
   throw new Error(
