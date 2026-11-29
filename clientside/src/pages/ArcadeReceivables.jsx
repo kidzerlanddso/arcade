@@ -7,6 +7,12 @@ const currentMonth = () => {
   return date.toISOString().slice(0, 7);
 };
 
+const today = () => {
+  const date = new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 10);
+};
+
 const currency = (value) =>
   Number(value || 0).toLocaleString(undefined, {
     style: "currency",
@@ -26,11 +32,22 @@ function ArcadeReceivables() {
   const [paymentMethod, setPaymentMethod] = useState("all");
   const [months, setMonths] = useState([currentMonth()]);
   const [payments, setPayments] = useState([]);
+  const [hourlyFeePayments, setHourlyFeePayments] = useState([]);
   const [feeComparison, setFeeComparison] = useState([]);
   const [customerListExpanded, setCustomerListExpanded] = useState(false);
   const [completedQuery, setCompletedQuery] = useState("");
   const [error, setError] = useState("");
-  const queryKey = `${source}:${selectedMonth}:${paymentMethod}`;
+  const [hourlyFeeModalOpen, setHourlyFeeModalOpen] = useState(false);
+  const [hourlyFeeSaving, setHourlyFeeSaving] = useState(false);
+  const [hourlyFeeNotice, setHourlyFeeNotice] = useState(null);
+  const [reportRefreshKey, setReportRefreshKey] = useState(0);
+  const [hourlyFeeForm, setHourlyFeeForm] = useState({
+    paid_on: today(),
+    hours: "",
+    amount: "",
+    payment_method: "cash",
+  });
+  const queryKey = `${source}:${selectedMonth}:${paymentMethod}:${reportRefreshKey}`;
   const loading = completedQuery !== queryKey;
 
   useEffect(() => {
@@ -48,6 +65,7 @@ function ArcadeReceivables() {
         const availableMonths = response.data.months || [];
         setMonths(availableMonths);
         setPayments(response.data.data || []);
+        setHourlyFeePayments(response.data.hourly_fee_payments || []);
         setFeeComparison(response.data.comparison || []);
         setError("");
         setCompletedQuery(queryKey);
@@ -67,24 +85,89 @@ function ArcadeReceivables() {
     };
   }, [source, selectedMonth, paymentMethod, queryKey]);
 
-  const totalReceived = payments.reduce(
-    (total, payment) =>
-      total +
-      Number(
-        source === "sparkles" ? payment.amount_total || 0 : payment.amount || 0,
-      ),
+  const customerPaymentsTotal = payments.reduce(
+    (total, payment) => total + Number(payment.amount || 0),
     0,
   );
+  const hourlyFeeTotal = hourlyFeePayments.reduce(
+    (total, payment) => total + Number(payment.amount || 0),
+    0,
+  );
+  const cardProcessingCost =
+    source === "sparkles"
+      ? payments.reduce(
+          (total, payment) => total + Number(payment.amount_card || 0) * 0.022,
+          0,
+        )
+      : [
+          ...payments.filter((payment) => payment.payment_method === "card"),
+          ...hourlyFeePayments.filter(
+            (payment) => payment.payment_method === "card",
+          ),
+        ].reduce(
+          (total, payment) => total + Number(payment.amount || 0) * 0.022,
+          0,
+        );
+  const totalReceived =
+    source === "sparkles"
+      ? payments.reduce(
+          (total, payment) => total + Number(payment.amount_total || 0),
+          0,
+        )
+      : customerPaymentsTotal + hourlyFeeTotal;
   const expectedFees = feeComparison.reduce(
     (total, customer) => total + Number(customer.expected_fees || 0),
     0,
   );
-  const receivablesGap = expectedFees - totalReceived;
+  const receivablesGap = expectedFees - customerPaymentsTotal;
+  const arcadePaymentRows = [
+    ...payments.map((payment) => ({ ...payment, recordType: "customer" })),
+    ...hourlyFeePayments.map((payment) => ({
+      ...payment,
+      recordType: "hourly_fee",
+      customer_name: "Hourly",
+      allocations: [],
+    })),
+  ].sort(
+    (first, second) =>
+      String(second.paid_on).localeCompare(String(first.paid_on)) ||
+      Number(second.id) - Number(first.id),
+  );
   const formattedMonth = (month) =>
     new Date(`${month}-01T00:00:00`).toLocaleDateString(undefined, {
       month: "long",
       year: "numeric",
     });
+
+  const submitHourlyFee = async (event) => {
+    event.preventDefault();
+    setHourlyFeeNotice(null);
+    setHourlyFeeSaving(true);
+    try {
+      await api.post("/arcade/hourly-fee-payments", hourlyFeeForm);
+      setHourlyFeeForm({
+        paid_on: today(),
+        hours: "",
+        amount: "",
+        payment_method: "cash",
+      });
+      setHourlyFeeModalOpen(false);
+      setHourlyFeeNotice({
+        type: "success",
+        message: "Hourly fee payment recorded.",
+      });
+      setReportRefreshKey((key) => key + 1);
+    } catch (requestError) {
+      setHourlyFeeNotice({
+        type: "error",
+        message:
+          requestError.response?.data?.message ||
+          "Unable to record hourly fee payment.",
+      });
+    } finally {
+      setHourlyFeeSaving(false);
+    }
+  };
 
   return (
     <main className="arcade-management arcade-receivables page-container">
@@ -99,6 +182,14 @@ function ArcadeReceivables() {
       {error && !loading && (
         <p className="alert alert-danger" role="alert">
           {error}
+        </p>
+      )}
+      {hourlyFeeNotice && (
+        <p
+          className={`alert alert-${hourlyFeeNotice.type === "success" ? "success" : "danger"}`}
+          role={hourlyFeeNotice.type === "error" ? "alert" : "status"}
+        >
+          {hourlyFeeNotice.message}
         </p>
       )}
 
@@ -194,13 +285,41 @@ function ArcadeReceivables() {
                     <strong>{currency(Math.abs(receivablesGap))}</strong>
                   </article>
                   <article>
-                    <span>Payments</span>
-                    <strong>{payments.length}</strong>
+                    <span>Received records</span>
+                    <strong>{arcadePaymentRows.length}</strong>
+                  </article>
+                  <article>
+                    <span>Card processing cost (2.2%)</span>
+                    <strong>{currency(cardProcessingCost)}</strong>
                   </article>
                 </div>
+                <p className="arcade-muted">
+                  Actual received includes one-off hourly fees; customer
+                  balances include only customer payments.
+                </p>
 
                 <div className="d-flex align-items-center justify-content-between gap-3">
-                  <h3 className="arcade-report-subheading">List of customers</h3>
+                  <h3 className="arcade-report-subheading">
+                    List of customers
+                  </h3>
+                  {source === "arcade" && (
+                    <button
+                      type="button"
+                      className="btn btn-outline-primary btn-sm"
+                      onClick={() => {
+                        setHourlyFeeNotice(null);
+                        setHourlyFeeForm({
+                          paid_on: today(),
+                          hours: "",
+                          amount: "",
+                          payment_method: "cash",
+                        });
+                        setHourlyFeeModalOpen(true);
+                      }}
+                    >
+                      Add hourly fee
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn btn-outline-primary btn-sm"
@@ -223,12 +342,16 @@ function ArcadeReceivables() {
                               <th>Customer</th>
                               <th className="text-end">Expected fees</th>
                               <th className="text-end">Actual received</th>
-                              <th className="text-end">Outstanding / overpaid</th>
+                              <th className="text-end">
+                                Outstanding / overpaid
+                              </th>
                             </tr>
                           </thead>
                           <tbody>
                             {feeComparison.map((customer) => {
-                              const difference = Number(customer.difference || 0);
+                              const difference = Number(
+                                customer.difference || 0,
+                              );
                               return (
                                 <tr key={customer.customer_id}>
                                   <td>{customer.customer_name}</td>
@@ -252,8 +375,12 @@ function ArcadeReceivables() {
                           <tfoot>
                             <tr>
                               <th>Total</th>
-                              <th className="text-end">{currency(expectedFees)}</th>
-                              <th className="text-end">{currency(totalReceived)}</th>
+                              <th className="text-end">
+                                {currency(expectedFees)}
+                              </th>
+                              <th className="text-end">
+                                {currency(customerPaymentsTotal)}
+                              </th>
                               <th className="text-end">
                                 {receivablesGap < 0
                                   ? `Overpaid ${currency(Math.abs(receivablesGap))}`
@@ -265,43 +392,66 @@ function ArcadeReceivables() {
                       </div>
                     ) : (
                       <p className="arcade-muted">
-                        No fees or payments were recorded for {formattedMonth(selectedMonth)}.
+                        No fees or payments were recorded for{" "}
+                        {formattedMonth(selectedMonth)}.
                       </p>
                     )}
                   </div>
                 )}
 
                 <h3 className="arcade-report-subheading">Payment details</h3>
-                {payments.length ? (
+                {arcadePaymentRows.length ? (
                   <div className="table-responsive">
-                    <table className="table arcade-received-table">
+                    <table className="table arcade-received-table arcade-payment-details-table">
                       <thead>
                         <tr>
                           <th>Customer</th>
                           <th>Payment date</th>
-                          <th>Method / reference month</th>
+                          <th>Method</th>
+                          <th className="text-end">Hours</th>
                           <th>Fees covered</th>
                           <th className="text-end">Amount received</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {payments.map((payment) => (
-                          <tr key={payment.id}>
-                            <td>{payment.customer_name}</td>
+                        {arcadePaymentRows.map((payment) => (
+                          <tr key={`${payment.recordType}-${payment.id}`}>
+                            <td title={payment.customer_name}>
+                              {payment.customer_name}
+                            </td>
                             <td>{String(payment.paid_on).slice(0, 10)}</td>
                             <td>
                               {paymentMethodLabel(payment.payment_method)}
-                              {payment.reference ? ` · ${payment.reference}` : ""}
                             </td>
-                            <td>
-                              {payment.allocations?.length
-                                ? payment.allocations
-                                    .map(
-                                      (allocation) =>
-                                        `${allocation.description || "Fee"} (${currency(allocation.allocated_amount)})`,
-                                    )
-                                    .join(", ")
-                                : "Unallocated payment"}
+                            <td className="text-end">
+                              {payment.recordType === "hourly_fee"
+                                ? Number(payment.hours).toLocaleString()
+                                : "—"}
+                            </td>
+                            <td
+                              title={
+                                payment.recordType === "hourly_fee"
+                                  ? "One-off hourly fee"
+                                  : payment.allocations?.length
+                                    ? payment.allocations
+                                        .map(
+                                          (allocation) =>
+                                            `${allocation.description || "Fee"} (${currency(allocation.allocated_amount)})`,
+                                        )
+                                        .join(", ")
+                                    : "Unallocated payment"
+                              }
+                            >
+                              {payment.recordType === "hourly_fee"
+                                ? "One-off hourly fee"
+                                : payment.allocations?.length
+                                  ? payment.allocations
+                                      .map(
+                                        (allocation) =>
+                                          `${allocation.description || "Fee"} (${currency(allocation.allocated_amount)})`,
+                                      )
+                                      .join(", ")
+                                  : "Unallocated payment"}
                             </td>
                             <td className="text-end">
                               {currency(payment.amount)}
@@ -313,7 +463,8 @@ function ArcadeReceivables() {
                   </div>
                 ) : (
                   <p className="arcade-muted">
-                    No payments were received for {formattedMonth(selectedMonth)}
+                    No payments were received for{" "}
+                    {formattedMonth(selectedMonth)}
                     {paymentMethod !== "all"
                       ? ` by ${paymentMethodLabel(paymentMethod).toLowerCase()}`
                       : ""}
@@ -364,7 +515,8 @@ function ArcadeReceivables() {
                   </div>
                 ) : (
                   <p className="arcade-muted">
-                    No payments were received for {formattedMonth(selectedMonth)}
+                    No payments were received for{" "}
+                    {formattedMonth(selectedMonth)}
                     {paymentMethod !== "all"
                       ? ` by ${paymentMethodLabel(paymentMethod).toLowerCase()}`
                       : ""}
@@ -376,6 +528,129 @@ function ArcadeReceivables() {
           </>
         )}
       </section>
+      {hourlyFeeModalOpen && (
+        <div
+          className="modal-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !hourlyFeeSaving) {
+              setHourlyFeeModalOpen(false);
+            }
+          }}
+        >
+          <section
+            className="modal-card arcade-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="hourly-fee-modal-title"
+          >
+            <div className="modal-header">
+              <h2 id="hourly-fee-modal-title">Record one-off hourly fee</h2>
+              <button
+                type="button"
+                className="close-button"
+                onClick={() => setHourlyFeeModalOpen(false)}
+                aria-label="Close"
+                disabled={hourlyFeeSaving}
+              >
+                ×
+              </button>
+            </div>
+            {hourlyFeeNotice?.type === "error" && (
+              <p className="alert alert-danger" role="alert">
+                {hourlyFeeNotice.message}
+              </p>
+            )}
+            <form
+              className="arcade-form arcade-form-grid"
+              onSubmit={submitHourlyFee}
+            >
+              <label>
+                Payment date
+                <input
+                  type="date"
+                  name="paid_on"
+                  value={hourlyFeeForm.paid_on}
+                  onChange={(event) =>
+                    setHourlyFeeForm((form) => ({
+                      ...form,
+                      paid_on: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </label>
+              <label>
+                Payment method
+                <select
+                  name="payment_method"
+                  value={hourlyFeeForm.payment_method}
+                  onChange={(event) =>
+                    setHourlyFeeForm((form) => ({
+                      ...form,
+                      payment_method: event.target.value,
+                    }))
+                  }
+                  required
+                >
+                  <option value="cash">Cash</option>
+                  <option value="card">Card</option>
+                </select>
+              </label>
+              <label>
+                Number of hours
+                <input
+                  type="number"
+                  name="hours"
+                  min="1"
+                  step="1"
+                  value={hourlyFeeForm.hours}
+                  onChange={(event) =>
+                    setHourlyFeeForm((form) => ({
+                      ...form,
+                      hours: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </label>
+              <label>
+                Fee received (AED)
+                <input
+                  type="number"
+                  name="amount"
+                  min="0.01"
+                  step="0.01"
+                  value={hourlyFeeForm.amount}
+                  onChange={(event) =>
+                    setHourlyFeeForm((form) => ({
+                      ...form,
+                      amount: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </label>
+              <div className="arcade-form-wide d-flex justify-content-end gap-2">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => setHourlyFeeModalOpen(false)}
+                  disabled={hourlyFeeSaving}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={hourlyFeeSaving}
+                >
+                  {hourlyFeeSaving ? "Saving..." : "Save hourly fee"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

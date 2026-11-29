@@ -23,6 +23,7 @@ module.exports = (app) => {
   app.put("/arcade/payments/:id", ...requireAdmin, controller.updatePayment);
   app.delete("/arcade/payments/:id", ...requireAdmin, controller.deletePayment);
   app.get("/arcade/payments/report", ...requireAdmin, controller.getPaymentReport);
+  app.post("/arcade/hourly-fee-payments", ...requireAdmin, controller.createHourlyFeePayment);
   app.get("/arcade/sparkles/daily-payments", verifyToken, verifySparkles, controller.getSparklesDailyPayments);
   app.post("/arcade/sparkles/daily-payments", verifyToken, verifySparkles, controller.createSparklesDailyPayment);
   app.put("/arcade/sparkles/daily-payments/:id", verifyToken, verifySparkles, controller.updateSparklesDailyPayment);

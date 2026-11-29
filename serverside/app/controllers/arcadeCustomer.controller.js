@@ -781,6 +781,44 @@ const validateSparklesPayment = (body) => {
   return { paymentDate, amountCash, amountCard };
 };
 
+exports.createHourlyFeePayment = async (req, res) => {
+  const paidOn = String(req.body?.paid_on || "");
+  const hours = Number(req.body?.hours);
+  const amount = Number(req.body?.amount);
+  const paymentMethod = String(req.body?.payment_method || "");
+
+  if (!isValidPaymentDate(paidOn)) {
+    return res.status(400).json({ message: "Enter a valid payment date." });
+  }
+  if (!["cash", "card"].includes(paymentMethod)) {
+    return res.status(400).json({ message: "Choose cash or card as the payment method." });
+  }
+  if (!Number.isInteger(hours) || hours <= 0 || hours > 10000) {
+    return res.status(400).json({ message: "Hours must be a whole number greater than zero." });
+  }
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 9999999999.99) {
+    return res.status(400).json({ message: "Fee must be greater than zero." });
+  }
+
+  try {
+    const result = await db.query(
+      `INSERT INTO arcade_hourly_fee_payments
+         (paid_on, hours_worked, amount, payment_method)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, paid_on, hours_worked AS hours, amount, payment_method`,
+      [paidOn, hours, amount, paymentMethod],
+    );
+    return res.status(201).json({
+      message: "Hourly fee payment recorded.",
+      payment: result.rows[0],
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: error.message || "Unable to record hourly fee payment.",
+    });
+  }
+};
+
 exports.getSparklesDailyPayments = async (req, res) => {
   try {
     const result = await db.query(
@@ -873,7 +911,10 @@ exports.getPaymentReport = async (req, res) => {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     return res.status(400).json({ message: "Choose a valid reporting month." });
   }
-  const validMethods = source === "sparkles" ? ["cash", "card"] : allowedPaymentMethods;
+  const validMethods =
+    source === "sparkles"
+      ? ["cash", "card"]
+      : allowedPaymentMethods;
   if (paymentMethod !== "all" && !validMethods.includes(paymentMethod)) {
     return res.status(400).json({ message: "Choose a valid payment method." });
   }
@@ -918,7 +959,7 @@ exports.getPaymentReport = async (req, res) => {
       });
     }
 
-    const [payments, comparison, months] = await Promise.all([
+    const [payments, hourlyFeePayments, comparison, months] = await Promise.all([
       db.query(
       `
         SELECT
@@ -947,6 +988,15 @@ exports.getPaymentReport = async (req, res) => {
         ORDER BY p.paid_on DESC, p.id DESC
       `,
       [monthStart, nextMonthStart, paymentMethod],
+      ),
+      db.query(
+        `SELECT id, paid_on, hours_worked AS hours, amount, payment_method
+         FROM arcade_hourly_fee_payments
+         WHERE paid_on >= $1
+           AND paid_on < $2
+           AND ($3 = 'all' OR payment_method = $3)
+         ORDER BY paid_on DESC, id DESC`,
+        [monthStart, nextMonthStart, paymentMethod],
       ),
       db.query(
         `
@@ -985,6 +1035,9 @@ exports.getPaymentReport = async (req, res) => {
         SELECT TO_CHAR(issued_on, 'YYYY-MM') AS month
         FROM arcade_fees
         UNION
+        SELECT TO_CHAR(paid_on, 'YYYY-MM') AS month
+        FROM arcade_hourly_fee_payments
+        UNION
         SELECT TO_CHAR(CURRENT_DATE, 'YYYY-MM') AS month
         ORDER BY month DESC
       `),
@@ -993,6 +1046,7 @@ exports.getPaymentReport = async (req, res) => {
     return res.status(200).json({
       source,
       data: payments.rows,
+      hourly_fee_payments: hourlyFeePayments.rows,
       comparison: comparison.rows,
       months: months.rows.map((row) => row.month),
     });
@@ -1071,10 +1125,19 @@ exports.getDashboardStats = async (req, res) => {
           WITH months AS (
             SELECT generate_series(1, 12)::int AS month
           ), arcade_income AS (
-            SELECT EXTRACT(MONTH FROM paid_on)::int AS month, SUM(amount) AS total
-            FROM arcade_payments
-            WHERE paid_on >= make_date($1, 1, 1)
-              AND paid_on < make_date($1 + 1, 1, 1)
+            SELECT EXTRACT(MONTH FROM arcade_payments.paid_on)::int AS month,
+                   SUM(arcade_payments.amount) AS total
+            FROM (
+              SELECT paid_on, amount
+              FROM arcade_payments
+              WHERE paid_on >= make_date($1, 1, 1)
+                AND paid_on < make_date($1 + 1, 1, 1)
+              UNION ALL
+              SELECT paid_on, amount
+              FROM arcade_hourly_fee_payments
+              WHERE paid_on >= make_date($1, 1, 1)
+                AND paid_on < make_date($1 + 1, 1, 1)
+            ) arcade_payments
             GROUP BY 1
           ), sparkles_income AS (
             SELECT EXTRACT(MONTH FROM payment_date)::int AS month,
@@ -1095,12 +1158,21 @@ exports.getDashboardStats = async (req, res) => {
             FROM arcade_payable_expenses
             WHERE expense_type = 'annual' AND expense_year = $1
           ), arcade_card_expenses AS (
-            SELECT EXTRACT(MONTH FROM paid_on)::int AS month,
-                   ROUND(SUM(amount) * 0.022, 2) AS total
-            FROM arcade_payments
-            WHERE payment_method = 'card'
-              AND paid_on >= make_date($1, 1, 1)
-              AND paid_on < make_date($1 + 1, 1, 1)
+            SELECT EXTRACT(MONTH FROM card_payments.paid_on)::int AS month,
+                   ROUND(SUM(card_payments.amount) * 0.022, 2) AS total
+            FROM (
+              SELECT paid_on, amount
+              FROM arcade_payments
+              WHERE payment_method = 'card'
+                AND paid_on >= make_date($1, 1, 1)
+                AND paid_on < make_date($1 + 1, 1, 1)
+              UNION ALL
+              SELECT paid_on, amount
+              FROM arcade_hourly_fee_payments
+              WHERE payment_method = 'card'
+                AND paid_on >= make_date($1, 1, 1)
+                AND paid_on < make_date($1 + 1, 1, 1)
+            ) card_payments
             GROUP BY 1
           ), sparkles_card_expenses AS (
             SELECT EXTRACT(MONTH FROM payment_date)::int AS month,

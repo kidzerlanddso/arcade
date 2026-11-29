@@ -275,9 +275,56 @@ $rhs-charcoal: #25282a;
 .arcade-received-table th,
 .arcade-received-table td {
   vertical-align: middle;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.82rem;
+  line-height: 1.25;
 }
 .arcade-received-table tfoot {
   border-top: 2px solid $soft-border;
+}
+.arcade-payment-details-table {
+  width: 100%;
+  table-layout: fixed;
+}
+.arcade-payment-details-table th,
+.arcade-payment-details-table td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.arcade-payment-details-table td {
+  white-space: nowrap;
+}
+.arcade-payment-details-table th {
+  overflow-wrap: anywhere;
+  font-size: 0.74rem;
+}
+.arcade-payment-details-table th:nth-child(1),
+.arcade-payment-details-table td:nth-child(1) {
+  width: 16%;
+}
+.arcade-payment-details-table th:nth-child(2),
+.arcade-payment-details-table td:nth-child(2) {
+  width: 14%;
+  white-space: nowrap;
+}
+.arcade-payment-details-table th:nth-child(3),
+.arcade-payment-details-table td:nth-child(3) {
+  width: 12%;
+  white-space: nowrap;
+}
+.arcade-payment-details-table th:nth-child(4),
+.arcade-payment-details-table td:nth-child(4) {
+  width: 8%;
+  white-space: nowrap;
+}
+.arcade-payment-details-table th:nth-child(5),
+.arcade-payment-details-table td:nth-child(5) {
+  width: 30%;
+}
+.arcade-payment-details-table th:nth-child(6),
+.arcade-payment-details-table td:nth-child(6) {
+  width: 20%;
+  white-space: nowrap;
 }
 .arcade-payables-summary article:first-child {
   border-color: #cbdcf1;

@@ -67,9 +67,18 @@ exports.getMonthlyPayables = async (req, res) => {
         [monthStart, nextMonthStart, expenseYear],
       ),
       db.query(
-        `SELECT COALESCE(SUM(amount), 0) AS card_amount
-         FROM arcade_payments
-         WHERE payment_method = 'card' AND paid_on >= $1 AND paid_on < $2`,
+        `SELECT COALESCE(SUM(card_payments.amount), 0) AS card_amount
+         FROM (
+           SELECT amount
+           FROM arcade_payments
+           WHERE payment_method = 'card'
+             AND paid_on >= $1 AND paid_on < $2
+           UNION ALL
+           SELECT amount
+           FROM arcade_hourly_fee_payments
+           WHERE payment_method = 'card'
+             AND paid_on >= $1 AND paid_on < $2
+         ) card_payments`,
         [monthStart, nextMonthStart],
       ),
       db.query(
@@ -90,6 +99,10 @@ exports.getMonthlyPayables = async (req, res) => {
          UNION
          SELECT TO_CHAR(paid_on, 'YYYY-MM')
          FROM arcade_payments
+         WHERE payment_method = 'card'
+         UNION
+         SELECT TO_CHAR(paid_on, 'YYYY-MM')
+         FROM arcade_hourly_fee_payments
          WHERE payment_method = 'card'
          UNION
          SELECT TO_CHAR(payment_date, 'YYYY-MM')

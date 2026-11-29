@@ -47,6 +47,16 @@ CREATE TABLE IF NOT EXISTS arcade_payments (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS arcade_hourly_fee_payments (
+    id BIGSERIAL PRIMARY KEY,
+    paid_on DATE NOT NULL,
+    hours_worked INTEGER NOT NULL CHECK (hours_worked > 0),
+    amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
+    payment_method VARCHAR(30) NOT NULL DEFAULT 'cash'
+        CHECK (payment_method IN ('cash', 'card')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE UNIQUE INDEX IF NOT EXISTS arcade_payments_invoice_number_idx
     ON arcade_payments (invoice_number)
     WHERE invoice_number IS NOT NULL;
@@ -95,4 +105,6 @@ CREATE INDEX IF NOT EXISTS arcade_payable_expenses_year_idx
 
 CREATE INDEX IF NOT EXISTS arcade_fees_customer_idx ON arcade_fees (customer_id, issued_on);
 CREATE INDEX IF NOT EXISTS arcade_payments_customer_idx ON arcade_payments (customer_id, paid_on);
+CREATE INDEX IF NOT EXISTS arcade_hourly_fee_payments_paid_on_idx
+    ON arcade_hourly_fee_payments (paid_on);
 CREATE INDEX IF NOT EXISTS arcade_customer_contacts_customer_idx ON arcade_customer_contacts (customer_id);
