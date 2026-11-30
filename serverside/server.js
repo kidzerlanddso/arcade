@@ -10,21 +10,24 @@ const cookieParser = require("cookie-parser");
 
 const app = express();
 
-const cors = require('cors');
+const cors = require("cors");
 
-const allowedOrigin = process.env.FRONTEND_URL || 'https://arcade-ochre-gamma.vercel.app';
+const allowedOrigin = process.env.FRONTEND_URL || [
+  "https://arcade-ochre-gamma.vercel.app",
+  "https://kl-arcade.vercel.app/",
+];
 
-app.use(cors({
-  origin: allowedOrigin,
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
-}));
+app.use(
+  cors({
+    origin: allowedOrigin,
+    credentials: true,
+    methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
+  }),
+);
 
 // Explicitly handle preflight OPTIONS requests across all routes
-app.options('*', cors());
-
-
+app.options("*", cors());
 
 // To help with POST and PUT requests to the server
 app.use(express.json());
