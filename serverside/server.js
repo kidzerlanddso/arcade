@@ -14,7 +14,7 @@ const cors = require("cors");
 
 const allowedOrigin = process.env.FRONTEND_URL || [
   "https://arcade-ochre-gamma.vercel.app",
-  "https://kl-arcade.vercel.app/",
+  "https://kl-arcade.vercel.app",
 ];
 
 app.use(
