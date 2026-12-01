@@ -1109,6 +1109,24 @@ a {
   color: $primary-blue;
 }
 
+.app-entity-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: $dark-text;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.app-entity-picker select {
+  min-height: 36px;
+  padding: 4px 28px 4px 10px;
+  border: 1px solid $soft-border;
+  border-radius: 8px;
+  background-color: #fff;
+  color: $dark-text;
+}
+
 .content-page {
   width: min(1100px, calc(100% - 32px));
   margin: 0 auto;
@@ -5862,12 +5880,18 @@ a {
   }
 
   .app-header-nav > a,
+  .app-entity-picker,
+  .app-entity-picker select,
   .profile-menu-button,
   .app-header-logout {
     width: 100%;
     min-height: 44px;
     padding: 11px 8px;
     text-align: left;
+  }
+
+  .app-entity-picker {
+    justify-content: space-between;
   }
 
   .profile-menu-panel {

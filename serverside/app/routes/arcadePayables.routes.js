@@ -1,29 +1,29 @@
 module.exports = (app) => {
   const controller = require("../controllers/arcadePayables.controller.js");
-  const { verifyToken, verifyAdmin } = require("../middleware/authJwt.js");
+  const { verifyToken, verifyEntityAccess } = require("../middleware/authJwt.js");
 
   app.get(
     "/arcade/payables",
     verifyToken,
-    verifyAdmin,
+    verifyEntityAccess,
     controller.getMonthlyPayables,
   );
   app.post(
     "/arcade/payables/expenses",
     verifyToken,
-    verifyAdmin,
+    verifyEntityAccess,
     controller.createExpense,
   );
   app.put(
     "/arcade/payables/expenses/:id",
     verifyToken,
-    verifyAdmin,
+    verifyEntityAccess,
     controller.updateExpense,
   );
   app.delete(
     "/arcade/payables/expenses/:id",
     verifyToken,
-    verifyAdmin,
+    verifyEntityAccess,
     controller.deleteExpense,
   );
 };

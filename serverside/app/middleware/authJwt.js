@@ -1,5 +1,6 @@
 const jwt = require("jsonwebtoken");
 const config = require("../config/db.config.js");
+const { runWithEntity } = require("../services/entityContext");
 
 const verifyToken = function(req, res, next) {
   // The token is expected in the Authorization header as: Bearer <token>
@@ -25,6 +26,9 @@ const verifyToken = function(req, res, next) {
     req.username = decoded.username;
     req.isAdmin = decoded.admin === true || Number(decoded.admin) === 1;
     req.isSparkles = decoded.sparkles === true || Number(decoded.sparkles) === 1;
+    req.entityAccess = Array.isArray(decoded.entityAccess)
+      ? decoded.entityAccess.filter((entity) => ["kl", "nnc"].includes(entity))
+      : [];
     next();
   });
 };
@@ -41,8 +45,42 @@ const verifySparkles = function(req, res, next) {
   if (!req.isAdmin && !req.isSparkles) {
     return res.status(403).send({ message: "Sparkles access required." });
   }
+  if (req.entity && req.entity !== "kl") {
+    return res.status(403).send({
+      message: "Saloon is available only in the KL entity.",
+    });
+  }
 
   next();
 };
 
-module.exports = { verifyToken, verifyAdmin, verifySparkles };
+const verifyEntityAccess = function(req, res, next) {
+  const requestedEntity = String(
+    req.headers["x-entity"] || req.query.entity || "",
+  ).toLowerCase();
+  const allowedEntities = req.isAdmin
+    ? ["kl", "nnc"]
+    : req.isSparkles
+      ? ["kl"]
+      : req.entityAccess;
+  const entity =
+    requestedEntity ||
+    (req.isAdmin ? "kl" : allowedEntities.length === 1 ? allowedEntities[0] : "");
+
+  if (!["kl", "nnc"].includes(entity)) {
+    return res.status(400).send({ message: "Choose a valid business entity." });
+  }
+  if (!allowedEntities.includes(entity)) {
+    return res.status(403).send({ message: "You do not have access to this entity." });
+  }
+
+  req.entity = entity;
+  runWithEntity(entity, next);
+};
+
+module.exports = {
+  verifyToken,
+  verifyAdmin,
+  verifySparkles,
+  verifyEntityAccess,
+};

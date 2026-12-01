@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import api from "../api/axios";
+import api, { getCurrentEntity } from "../api/axios";
 import kl_logo from "../assets/logo.png";
 import editIcon from "../assets/edit.png";
 import deleteIcon from "../assets/bin.png";
@@ -29,6 +29,7 @@ const formatReferenceMonth = (value) => {
 };
 
 function ArcadeCustomerManagement() {
+  const isNnc = getCurrentEntity() === "nnc";
   const navigate = useNavigate();
   const { customerId } = useParams();
   const [customers, setCustomers] = useState([]);
@@ -438,6 +439,29 @@ function ArcadeCustomerManagement() {
       setSaving(false);
     }
   };
+  const reactivateCustomer = async () => {
+    const customer = details?.customer;
+    if (!selectedId || !customer) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await api.put(`/arcade/customers/${selectedId}`, {
+        name: customer.name,
+        notes: customer.notes || "",
+        is_active: true,
+      });
+      await loadCustomers(selectedId);
+      setNotice("Customer reactivated.");
+    } catch (requestError) {
+      setError(
+        requestError.response?.data?.message ||
+          "Unable to reactivate customer.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
   const deleteContact = async (contact) => {
     if (!window.confirm(`Delete contact ${contact.contact_name}?`)) return;
     setSaving(true);
@@ -499,7 +523,9 @@ function ArcadeCustomerManagement() {
     <main className="arcade-management page-container">
       <header className="arcade-management-header">
         <div>
-          <p className="arcade-eyebrow">Kidzerland - ARCADE </p>
+          <p className="arcade-eyebrow">
+            {isNnc ? "NNC · ARCADE" : "KIDZERLAND · KL ARCADE"}
+          </p>
           <h1>{customerId ? "Customer details" : "Customers"}</h1>
           <p>
             {customerId
@@ -647,14 +673,25 @@ function ArcadeCustomerManagement() {
                   style={{ width: "16px", height: "16px" }}
                 />
               </button>
-              <button
-                type="button"
-                className="btn btn-outline-danger"
-                onClick={deleteCustomer}
-                disabled={saving}
-              >
-                Archive
-              </button>
+              {details.customer?.is_active ? (
+                <button
+                  type="button"
+                  className="btn btn-outline-danger"
+                  onClick={deleteCustomer}
+                  disabled={saving}
+                >
+                  Archive
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-outline-success"
+                  onClick={reactivateCustomer}
+                  disabled={saving}
+                >
+                  Reactivate
+                </button>
+              )}
             </div>
           </section>
           <section
@@ -1100,7 +1137,7 @@ function ArcadeCustomerManagement() {
                     >
                       <option value="cash">Cash</option>
                       <option value="bank_transfer">Bank transfer</option>
-                      <option value="card">Card</option>
+                      {!isNnc && <option value="card">Card</option>}
                     </select>
                   </label>
                   <label>

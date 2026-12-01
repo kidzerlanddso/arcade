@@ -1,4 +1,4 @@
-const db = require("../models/db");
+const db = require("../models/entityDb");
 
 const isValidMonth = (value) => /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
 
@@ -69,10 +69,11 @@ exports.getMonthlyPayables = async (req, res) => {
       db.query(
         `SELECT COALESCE(SUM(card_payments.amount), 0) AS card_amount
          FROM (
-           SELECT amount
-           FROM arcade_payments
-           WHERE payment_method = 'card'
-             AND paid_on >= $1 AND paid_on < $2
+           SELECT p.amount
+           FROM arcade_payments p
+           JOIN arcade_customers c ON c.id = p.customer_id
+           WHERE p.payment_method = 'card'
+             AND p.paid_on >= $1 AND p.paid_on < $2
            UNION ALL
            SELECT amount
            FROM arcade_hourly_fee_payments
@@ -84,8 +85,9 @@ exports.getMonthlyPayables = async (req, res) => {
       db.query(
         `SELECT COALESCE(SUM(amount_card), 0) AS card_amount
          FROM sparkles_daily_payments
-         WHERE payment_date >= $1 AND payment_date < $2`,
-        [monthStart, nextMonthStart],
+         WHERE payment_date >= $1 AND payment_date < $2
+           AND $3 = 'kl'`,
+        [monthStart, nextMonthStart, req.entity],
       ),
       db.query(
         `SELECT TO_CHAR(expense_date, 'YYYY-MM') AS month
@@ -97,9 +99,10 @@ exports.getMonthlyPayables = async (req, res) => {
          CROSS JOIN generate_series(1, 12) AS months(month_number)
          WHERE expense_type = 'annual'
          UNION
-         SELECT TO_CHAR(paid_on, 'YYYY-MM')
-         FROM arcade_payments
-         WHERE payment_method = 'card'
+         SELECT TO_CHAR(p.paid_on, 'YYYY-MM')
+         FROM arcade_payments p
+         JOIN arcade_customers c ON c.id = p.customer_id
+         WHERE p.payment_method = 'card'
          UNION
          SELECT TO_CHAR(paid_on, 'YYYY-MM')
          FROM arcade_hourly_fee_payments
@@ -108,9 +111,11 @@ exports.getMonthlyPayables = async (req, res) => {
          SELECT TO_CHAR(payment_date, 'YYYY-MM')
          FROM sparkles_daily_payments
          WHERE amount_card > 0
+           AND $1 = 'kl'
          UNION
          SELECT TO_CHAR(CURRENT_DATE, 'YYYY-MM')
          ORDER BY month DESC`,
+        [req.entity],
       ),
     ]);
 
@@ -124,7 +129,7 @@ exports.getMonthlyPayables = async (req, res) => {
     const manualExpenses = expenses.rows.filter(
       (expense) => expense.expense_type === "manual",
     );
-    const cardAmounts = [
+    const cardAmounts = req.entity === "kl" ? [
       {
         source: "arcade",
         description: "KL Arcade card processing fee (2.2%)",
@@ -138,7 +143,7 @@ exports.getMonthlyPayables = async (req, res) => {
     ].map((item) => ({
       ...item,
       expense_amount: Math.round(item.card_amount * 0.022 * 100) / 100,
-    }));
+    })) : [];
 
     return res.status(200).json({
       month,

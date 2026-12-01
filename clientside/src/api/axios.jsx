@@ -28,6 +28,21 @@ export const setAccessToken = (token) => {
   }
 };
 
+export const getCurrentEntity = () => {
+  const token = getStoredToken();
+  const payload = token ? parseTokenPayload(token) : null;
+  const isAdmin = [true, 1, "1", "true"].includes(payload?.admin);
+  const entityAccess = Array.isArray(payload?.entityAccess)
+    ? payload.entityAccess
+    : [];
+  if (isAdmin) {
+    const storedEntity = localStorage.getItem("activeEntity");
+    return ["kl", "nnc"].includes(storedEntity) ? storedEntity : "kl";
+  }
+  if (entityAccess.includes("nnc")) return "nnc";
+  return "kl";
+};
+
 const parseTokenPayload = (token) => {
   try {
     return JSON.parse(atob(token.split(".")[1] || ""));
@@ -50,13 +65,16 @@ const refreshAccessToken = async () => {
     refreshPromise = axios
       .post(`${API_URL}/auth/refresh`, {}, { withCredentials: true })
       .then((response) => {
-        const { token, admin, sparkles } = response.data;
+        const { token, admin, sparkles, entityAccess } = response.data;
         setAccessToken(token);
         if (admin !== undefined) {
           localStorage.setItem("isAdmin", String(Number(admin) === 1));
         }
         if (sparkles !== undefined) {
           localStorage.setItem("isSparkles", String(Number(sparkles) === 1));
+        }
+        if (entityAccess !== undefined) {
+          localStorage.setItem("entityAccess", JSON.stringify(entityAccess));
         }
         return token;
       })
@@ -98,6 +116,10 @@ api.interceptors.request.use(async (config) => {
 
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+
+  if ((config.url || "").includes("/arcade/")) {
+    config.headers["X-Entity"] = getCurrentEntity();
   }
 
   return config;

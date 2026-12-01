@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import api from "../api/axios";
+import { Link } from "react-router-dom";
+import api, { getCurrentEntity } from "../api/axios";
 
 const currentMonth = () => {
   const date = new Date();
@@ -27,6 +28,8 @@ const paymentMethodLabel = (method) =>
   })[method] || method;
 
 function ArcadeReceivables() {
+  const entity = getCurrentEntity();
+  const isNnc = entity === "nnc";
   const [source, setSource] = useState("arcade");
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [paymentMethod, setPaymentMethod] = useState("all");
@@ -40,6 +43,19 @@ function ArcadeReceivables() {
   const [hourlyFeeModalOpen, setHourlyFeeModalOpen] = useState(false);
   const [hourlyFeeSaving, setHourlyFeeSaving] = useState(false);
   const [hourlyFeeNotice, setHourlyFeeNotice] = useState(null);
+  const [customers, setCustomers] = useState([]);
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [paymentSaving, setPaymentSaving] = useState(false);
+  const [paymentLoadingCustomers, setPaymentLoadingCustomers] = useState(false);
+  const [paymentNotice, setPaymentNotice] = useState(null);
+  const [paymentForm, setPaymentForm] = useState({
+    customer_id: "",
+    amount: "",
+    payment_method: "cash",
+    paid_on: today(),
+    reference: today().slice(0, 7),
+    allocations: {},
+  });
   const [reportRefreshKey, setReportRefreshKey] = useState(0);
   const [hourlyFeeForm, setHourlyFeeForm] = useState({
     paid_on: today(),
@@ -169,13 +185,153 @@ function ArcadeReceivables() {
     }
   };
 
+  const openPaymentModal = async () => {
+    setPaymentNotice(null);
+    setPaymentModalOpen(true);
+    if (customers.length) return;
+
+    setPaymentLoadingCustomers(true);
+    try {
+      const response = await api.get("/arcade/customers");
+      setCustomers((response.data.data || []).filter((customer) => customer.is_active));
+    } catch (requestError) {
+      setPaymentNotice({
+        type: "error",
+        message:
+          requestError.response?.data?.message ||
+          "Unable to load customers for a payment.",
+      });
+    } finally {
+      setPaymentLoadingCustomers(false);
+    }
+  };
+
+  const selectPaymentCustomer = async (customerId) => {
+    setPaymentForm((form) => ({
+      ...form,
+      customer_id: customerId,
+      amount: "",
+      allocations: {},
+    }));
+    if (!customerId) return;
+
+    setPaymentLoadingCustomers(true);
+    setPaymentNotice(null);
+    try {
+      const response = await api.get(`/arcade/customers/${customerId}`);
+      const detail = response.data;
+      const allocatedByFee = new Map();
+      (detail.payments || []).forEach((payment) => {
+        (payment.allocations || []).forEach((allocation) => {
+          const feeKey = String(allocation.fee_id);
+          allocatedByFee.set(
+            feeKey,
+            (allocatedByFee.get(feeKey) || 0) +
+              Number(allocation.allocated_amount || 0),
+          );
+        });
+      });
+
+      const allocations = Object.fromEntries(
+        (detail.fees || [])
+          .map((fee) => {
+            const outstanding = Math.max(
+              0,
+              Number(fee.amount || 0) -
+                (allocatedByFee.get(String(fee.id)) || 0),
+            );
+            return [
+              String(fee.id),
+              outstanding > 0 ? outstanding.toFixed(2) : "",
+            ];
+          })
+          .filter(([, amount]) => amount),
+      );
+      const outstandingTotal = Object.values(allocations).reduce(
+        (total, amount) => total + Number(amount),
+        0,
+      );
+      setPaymentForm((form) => ({
+        ...form,
+        customer_id: customerId,
+        amount: outstandingTotal > 0 ? outstandingTotal.toFixed(2) : "",
+        allocations,
+      }));
+    } catch (requestError) {
+      setPaymentNotice({
+        type: "error",
+        message:
+          requestError.response?.data?.message ||
+          "Unable to load this customer's outstanding fees.",
+      });
+    } finally {
+      setPaymentLoadingCustomers(false);
+    }
+  };
+
+  const submitCustomerPayment = async (event) => {
+    event.preventDefault();
+    setPaymentSaving(true);
+    setPaymentNotice(null);
+    try {
+      let remainingAmount = Number(paymentForm.amount);
+      const allocations = [];
+      for (const [feeId, value] of Object.entries(paymentForm.allocations)) {
+        const allocatedAmount = Math.min(Number(value), remainingAmount);
+        if (allocatedAmount > 0) {
+          allocations.push({
+            fee_id: Number(feeId),
+            allocated_amount: allocatedAmount,
+          });
+          remainingAmount -= allocatedAmount;
+        }
+      }
+
+      await api.post("/arcade/payments", {
+        ...paymentForm,
+        customer_id: Number(paymentForm.customer_id),
+        amount: Number(paymentForm.amount),
+        allocations,
+      });
+      setPaymentModalOpen(false);
+      setPaymentForm({
+        customer_id: "",
+        amount: "",
+        payment_method: "cash",
+        paid_on: today(),
+        reference: today().slice(0, 7),
+        allocations: {},
+      });
+      setSelectedMonth(paymentForm.paid_on.slice(0, 7));
+      setPaymentMethod("all");
+      setReportRefreshKey((key) => key + 1);
+      setPaymentNotice({
+        type: "success",
+        message: "Customer payment recorded and receipt generated.",
+      });
+    } catch (requestError) {
+      setPaymentNotice({
+        type: "error",
+        message:
+          requestError.response?.data?.message ||
+          "Unable to record the customer payment.",
+      });
+    } finally {
+      setPaymentSaving(false);
+    }
+  };
+
   return (
     <main className="arcade-management arcade-receivables page-container">
       <header className="arcade-management-header">
         <div>
-          <p className="arcade-eyebrow">Kidzerland - ARCADE</p>
+          <p className="arcade-eyebrow">
+            {isNnc ? "NNC · ARCADE" : "KIDZERLAND · KL ARCADE"}
+          </p>
           <h1>Receivables</h1>
-          <p>Review daily receipts by business, month, and payment method.</p>
+          <p>
+            Review customer receipts by month and payment method.
+          </p>
         </div>
       </header>
 
@@ -192,28 +348,47 @@ function ArcadeReceivables() {
           {hourlyFeeNotice.message}
         </p>
       )}
+      {paymentNotice && (
+        <p
+          className={`alert alert-${paymentNotice.type === "success" ? "success" : "danger"}`}
+          role={paymentNotice.type === "error" ? "alert" : "status"}
+        >
+          {paymentNotice.message}
+        </p>
+      )}
 
       <section className="arcade-section">
         <div className="arcade-section-heading arcade-received-heading">
           <div>
             <h2>Payment report</h2>
             <p>Choose a month and payment method to update the report.</p>
+            {source === "arcade" && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm mt-2"
+                onClick={openPaymentModal}
+              >
+                Record customer payment
+              </button>
+            )}
           </div>
           <div className="arcade-report-filters">
-            <label className="arcade-month-picker" htmlFor="receivables-source">
-              Business
-              <select
-                id="receivables-source"
-                value={source}
-                onChange={(event) => {
-                  setSource(event.target.value);
-                  setPaymentMethod("all");
-                }}
-              >
-                <option value="arcade">KL Arcade</option>
-                <option value="sparkles">Sparkles</option>
-              </select>
-            </label>
+            {!isNnc && (
+              <label className="arcade-month-picker" htmlFor="receivables-source">
+                Business
+                <select
+                  id="receivables-source"
+                  value={source}
+                  onChange={(event) => {
+                    setSource(event.target.value);
+                    setPaymentMethod("all");
+                  }}
+                >
+                  <option value="arcade">KL Arcade</option>
+                  <option value="sparkles">Saloon</option>
+                </select>
+              </label>
+            )}
             <label className="arcade-month-picker" htmlFor="payment-month">
               Month
               <select
@@ -245,7 +420,7 @@ function ArcadeReceivables() {
                 {source === "arcade" && (
                   <option value="bank_transfer">Bank transfer</option>
                 )}
-                <option value="card">Card</option>
+                {!isNnc && <option value="card">Card</option>}
               </select>
             </label>
           </div>
@@ -288,10 +463,12 @@ function ArcadeReceivables() {
                     <span>Received records</span>
                     <strong>{arcadePaymentRows.length}</strong>
                   </article>
-                  <article>
-                    <span>Card processing cost (2.2%)</span>
-                    <strong>{currency(cardProcessingCost)}</strong>
-                  </article>
+                  {!isNnc && (
+                    <article>
+                      <span>Card processing cost (2.2%)</span>
+                      <strong>{currency(cardProcessingCost)}</strong>
+                    </article>
+                  )}
                 </div>
                 <p className="arcade-muted">
                   Actual received includes one-off hourly fees; customer
@@ -354,7 +531,13 @@ function ArcadeReceivables() {
                               );
                               return (
                                 <tr key={customer.customer_id}>
-                                  <td>{customer.customer_name}</td>
+                                  <td>
+                                    <Link
+                                      to={`/arcade/customers/${customer.customer_id}`}
+                                    >
+                                      {customer.customer_name}
+                                    </Link>
+                                  </td>
                                   <td className="text-end">
                                     {currency(customer.expected_fees)}
                                   </td>
@@ -417,7 +600,15 @@ function ArcadeReceivables() {
                         {arcadePaymentRows.map((payment) => (
                           <tr key={`${payment.recordType}-${payment.id}`}>
                             <td title={payment.customer_name}>
-                              {payment.customer_name}
+                              {payment.recordType === "customer" ? (
+                                <Link
+                                  to={`/arcade/customers/${payment.customer_id}`}
+                                >
+                                  {payment.customer_name}
+                                </Link>
+                              ) : (
+                                payment.customer_name
+                              )}
                             </td>
                             <td>{String(payment.paid_on).slice(0, 10)}</td>
                             <td>
@@ -528,6 +719,149 @@ function ArcadeReceivables() {
           </>
         )}
       </section>
+      {paymentModalOpen && (
+        <div
+          className="modal-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !paymentSaving) {
+              setPaymentModalOpen(false);
+            }
+          }}
+        >
+          <section
+            className="modal-card arcade-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="receivables-payment-modal-title"
+          >
+            <div className="modal-header">
+              <h2 id="receivables-payment-modal-title">
+                Record customer payment
+              </h2>
+              <button
+                type="button"
+                className="close-button"
+                onClick={() => setPaymentModalOpen(false)}
+                aria-label="Close"
+                disabled={paymentSaving}
+              >
+                ×
+              </button>
+            </div>
+            {paymentNotice?.type === "error" && (
+              <p className="alert alert-danger" role="alert">
+                {paymentNotice.message}
+              </p>
+            )}
+            {paymentLoadingCustomers && (
+              <p className="arcade-muted" role="status">
+                Loading customer details…
+              </p>
+            )}
+            <form
+              className="arcade-form arcade-form-grid"
+              onSubmit={submitCustomerPayment}
+            >
+              <label className="arcade-form-wide">
+                Customer
+                <select
+                  value={paymentForm.customer_id}
+                  onChange={(event) =>
+                    selectPaymentCustomer(event.target.value)
+                  }
+                  disabled={paymentLoadingCustomers || paymentSaving}
+                  required
+                >
+                  <option value="">Select a customer</option>
+                  {customers.map((customer) => (
+                    <option key={customer.id} value={customer.id}>
+                      {customer.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Amount (AED)
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={paymentForm.amount}
+                  onChange={(event) =>
+                    setPaymentForm((form) => ({
+                      ...form,
+                      amount: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </label>
+              <label>
+                Payment method
+                <select
+                  value={paymentForm.payment_method}
+                  onChange={(event) =>
+                    setPaymentForm((form) => ({
+                      ...form,
+                      payment_method: event.target.value,
+                    }))
+                  }
+                  required
+                >
+                  <option value="cash">Cash</option>
+                  <option value="bank_transfer">Bank transfer</option>
+                  {!isNnc && <option value="card">Card</option>}
+                </select>
+              </label>
+              <label>
+                Payment date
+                <input
+                  type="date"
+                  value={paymentForm.paid_on}
+                  onChange={(event) =>
+                    setPaymentForm((form) => ({
+                      ...form,
+                      paid_on: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </label>
+              <label>
+                Reference month
+                <input
+                  type="month"
+                  value={paymentForm.reference}
+                  onChange={(event) =>
+                    setPaymentForm((form) => ({
+                      ...form,
+                      reference: event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </label>
+              <div className="arcade-form-wide d-flex justify-content-end gap-2">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => setPaymentModalOpen(false)}
+                  disabled={paymentSaving}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={paymentSaving || paymentLoadingCustomers}
+                >
+                  {paymentSaving ? "Saving…" : "Record payment"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
       {hourlyFeeModalOpen && (
         <div
           className="modal-overlay"
@@ -593,7 +927,11 @@ function ArcadeReceivables() {
                   required
                 >
                   <option value="cash">Cash</option>
-                  <option value="card">Card</option>
+                  {isNnc ? (
+                    <option value="bank_transfer">Bank transfer</option>
+                  ) : (
+                    <option value="card">Card</option>
+                  )}
                 </select>
               </label>
               <label>

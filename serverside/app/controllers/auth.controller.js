@@ -55,13 +55,28 @@ const parsePathwayPayload = (pathway) => {
 const sendAuthTokens = (res, user) => {
   const isAdmin = Number(user.admin) === 1;
   const isSparkles = Number(user.sparkles) === 1;
+  const entityAccess = Array.isArray(user.entity_access)
+    ? user.entity_access.filter((entity) => ["kl", "nnc"].includes(entity))
+    : [];
   const token = jwt.sign(
-    { userId: user.id, username: user.username, admin: isAdmin, sparkles: isSparkles },
+    {
+      userId: user.id,
+      username: user.username,
+      admin: isAdmin,
+      sparkles: isSparkles,
+      entityAccess,
+    },
     config.JWT_SECRET,
     { expiresIn: "15m" },
   );
   const refreshToken = jwt.sign(
-    { userId: user.id, username: user.username, admin: isAdmin, sparkles: isSparkles },
+    {
+      userId: user.id,
+      username: user.username,
+      admin: isAdmin,
+      sparkles: isSparkles,
+      entityAccess,
+    },
     config.REFRESH_SECRET,
     { expiresIn: "7d" },
   );
@@ -81,6 +96,7 @@ const sendAuthTokens = (res, user) => {
     token,
     admin: isAdmin,
     sparkles: isSparkles,
+    entityAccess,
   });
 };
 
@@ -467,29 +483,120 @@ exports.refresh = function (req, res) {
 
   try {
     const decoded = jwt.verify(refreshToken, config.REFRESH_SECRET);
+    User.getAccessById(decoded.userId, (lookupError, user) => {
+      if (lookupError?.kind === "not_found" || Number(user?.active) !== 1) {
+        return res.status(403).json({ message: "Account is no longer active." });
+      }
+      if (lookupError) {
+        console.error("Unable to load refreshed account access:", lookupError);
+        return res.status(500).json({ message: "Unable to refresh account access." });
+      }
 
-    // Issue a fresh short-lived access token
-    const token = jwt.sign(
-      {
-        userId: decoded.userId,
-        username: decoded.username,
-        admin: decoded.admin,
+      const isAdmin = Number(user.admin) === 1;
+      const entityAccess = Array.isArray(user.entity_access)
+        ? user.entity_access.filter((entity) => ["kl", "nnc"].includes(entity))
+        : [];
+      const token = jwt.sign(
+        {
+          userId: user.id,
+          username: user.username,
+          admin: isAdmin,
+          sparkles: decoded.sparkles,
+          entityAccess,
+        },
+        config.JWT_SECRET,
+        { expiresIn: "15m" },
+      );
+
+      return res.json({
+        token,
+        admin: isAdmin,
         sparkles: decoded.sparkles,
-      },
-      config.JWT_SECRET,
-      { expiresIn: "15m" },
-    );
-
-    return res.json({
-      token: token,
-      admin: decoded.admin,
-      sparkles: decoded.sparkles,
+        entityAccess,
+      });
     });
   } catch (err) {
     return res
       .status(403)
       .json({ message: "Invalid or expired refresh token" });
   }
+};
+
+exports.getEntityAccessUsers = function (req, res) {
+  User.getEntityAccessUsers((error, users) => {
+    if (error) {
+      return res.status(500).send({
+        message: error.message || "Unable to load entity users.",
+      });
+    }
+    return res.status(200).send({ data: users });
+  });
+};
+
+exports.createNncUser = function (req, res) {
+  const username = String(req.body?.username || "").trim();
+  const password = req.body?.password;
+  const email = String(req.body?.email || "").trim();
+
+  if (!username || !password || !email) {
+    return res.status(400).send({ message: "Username, password, and email are required." });
+  }
+  if (username.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).send({ message: "Enter a valid username and email address." });
+  }
+  if (String(password).length < 8) {
+    return res.status(400).send({ message: "Password must be at least 8 characters." });
+  }
+
+  const user = new User({
+    username,
+    password: bcrypt.hashSync(password, 10),
+    active: 1,
+    entityAccess: ["nnc"],
+  });
+  const profile = {
+    firstname: String(req.body?.firstName || "").trim(),
+    lastname: String(req.body?.lastName || "").trim(),
+    email,
+  };
+  User.create(user, profile, (error, data) => {
+    if (error) {
+      if (error.code === "23505" || error.code === "ER_DUP_ENTRY") {
+        return res.status(409).send({ message: "That username is already taken." });
+      }
+      return res.status(500).send({
+        message: error.message || "Unable to create the NNC user.",
+      });
+    }
+    return res.status(201).send({
+      message: "NNC user created.",
+      user: {
+        id: data.user.id,
+        username: data.user.username,
+        active: data.user.active,
+        entity_access: ["nnc"],
+      },
+    });
+  });
+};
+
+exports.setNncUserAccess = function (req, res) {
+  const userId = Number(req.params.id);
+  const enabled = req.body?.enabled;
+  if (!Number.isInteger(userId) || userId <= 0 || typeof enabled !== "boolean") {
+    return res.status(400).send({ message: "Choose a user and whether NNC access is enabled." });
+  }
+  User.setNncAccess(userId, enabled, (error, user) => {
+    if (error) {
+      if (error.kind === "not_found") {
+        return res.status(404).send({ message: "Active non-admin user not found." });
+      }
+      return res.status(500).send({
+        message: error.message || "Unable to update NNC access.",
+      });
+    }
+    return res.status(200).send({ message: "NNC access updated.", user });
+  });
 };
 
 // Clear cookie and log out user

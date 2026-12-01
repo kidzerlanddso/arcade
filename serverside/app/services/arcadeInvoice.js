@@ -22,7 +22,12 @@ const formatMonth = (value) => {
 const formatCurrency = (value) =>
   `${Number(value || 0).toFixed(2)} AED`;
 
-const buildInvoiceHtml = ({ customerName, payment, allocations }) => {
+const buildInvoiceHtml = ({
+  customerName,
+  payment,
+  allocations,
+  entityName = "KIDZERLAND FZE",
+}) => {
   const allocatedTotal = allocations.reduce(
     (total, allocation) => total + Number(allocation.allocated_amount || 0),
     0,
@@ -78,7 +83,7 @@ const buildInvoiceHtml = ({ customerName, payment, allocations }) => {
 <body>
   <header>
     <div>
-      <strong>KIDZERLAND FZE</strong>
+      <strong>${escapeHtml(entityName)}</strong>
       <p>F20 IT Plaza - Dubai Silicon Oasis<br>Dubai</p>
       <p>Payment record for ${escapeHtml(customerName)}</p>
     </div>

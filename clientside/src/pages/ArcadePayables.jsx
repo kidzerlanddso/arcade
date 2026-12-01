@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import api from "../api/axios";
+import api, { getCurrentEntity } from "../api/axios";
 
 const currentMonth = () => {
   const date = new Date();
@@ -34,6 +34,7 @@ const formatMonth = (month) =>
   });
 
 function ArcadePayables() {
+  const isNnc = getCurrentEntity() === "nnc";
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [report, setReport] = useState({
     months: [currentMonth()],
@@ -209,7 +210,9 @@ function ArcadePayables() {
     <main className="arcade-management arcade-payables page-container">
       <header className="arcade-management-header">
         <div>
-          <p className="arcade-eyebrow">KIDZERLAND · ARCADE</p>
+          <p className="arcade-eyebrow">
+            {isNnc ? "NNC · ARCADE" : "KIDZERLAND · KL"}
+          </p>
           <h1>Payables</h1>
         </div>
         <div>
@@ -260,20 +263,24 @@ function ArcadePayables() {
           <span>Annual expense average</span>
           <strong>{currency(annualTotal)}</strong>
         </article>
-        <article>
-          <span>Card processing (2.2%)</span>
-          <strong>{currency(cardTotal)}</strong>
-        </article>
+        {!isNnc && (
+          <article>
+            <span>Card processing (2.2%)</span>
+            <strong>{currency(cardTotal)}</strong>
+          </article>
+        )}
       </section>
 
       <section className="arcade-section">
         <div className="arcade-section-heading">
           <div>
             <h2>{formatMonth(selectedMonth)} expenses</h2>
-            <p>
-              Card fees are calculated from recorded card receipts for KL Arcade
-              and Sparkles.
-            </p>
+            {!isNnc && (
+              <p>
+                Card processing is calculated automatically from KL Arcade
+                and Saloon receipts.
+              </p>
+            )}
           </div>
         </div>
         {loading ? (

@@ -9,6 +9,7 @@ const ArcadeCustomerManagement = lazy(
 const ArcadeReceivables = lazy(() => import("../pages/ArcadeReceivables"));
 const ArcadePayables = lazy(() => import("../pages/ArcadePayables"));
 const ArcadeSparkles = lazy(() => import("../pages/ArcadeSparkles"));
+const NncUsers = lazy(() => import("../pages/NncUsers"));
 const Dashboard = lazy(() => import("../components/Dashboard"));
 
 function AppRoutes() {
@@ -25,7 +26,7 @@ function AppRoutes() {
         <Route
           path="/dashboard"
           element={
-            <ProtectedRoute adminOnly>
+            <ProtectedRoute entityOnly>
               <Dashboard />
             </ProtectedRoute>
           }
@@ -33,7 +34,7 @@ function AppRoutes() {
         <Route
           path="/arcade/customers"
           element={
-            <ProtectedRoute adminOnly>
+            <ProtectedRoute entityOnly>
               <ArcadeCustomerManagement />
             </ProtectedRoute>
           }
@@ -41,7 +42,7 @@ function AppRoutes() {
         <Route
           path="/arcade/customers/:customerId"
           element={
-            <ProtectedRoute adminOnly>
+            <ProtectedRoute entityOnly>
               <ArcadeCustomerManagement />
             </ProtectedRoute>
           }
@@ -49,7 +50,7 @@ function AppRoutes() {
         <Route
           path="/arcade/receivables"
           element={
-            <ProtectedRoute adminOnly>
+            <ProtectedRoute entityOnly>
               <ArcadeReceivables />
             </ProtectedRoute>
           }
@@ -57,7 +58,7 @@ function AppRoutes() {
         <Route
           path="/arcade/payables"
           element={
-            <ProtectedRoute adminOnly>
+            <ProtectedRoute entityOnly>
               <ArcadePayables />
             </ProtectedRoute>
           }
@@ -67,6 +68,14 @@ function AppRoutes() {
           element={
             <ProtectedRoute sparklesOnly>
               <ArcadeSparkles />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/nnc-users"
+          element={
+            <ProtectedRoute adminOnly>
+              <NncUsers />
             </ProtectedRoute>
           }
         />

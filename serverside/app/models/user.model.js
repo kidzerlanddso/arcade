@@ -5,6 +5,9 @@ const User = function (user) {
   this.password = user.password;
   this.active = user.active !== undefined ? user.active : 2;
   this.admin = user.admin !== undefined ? Number(user.admin) : 0;
+  this.entityAccess = Array.isArray(user.entityAccess)
+    ? user.entityAccess.filter((entity) => ["kl", "nnc"].includes(entity))
+    : [];
   this.enableEmail =
     user.enableEmail !== undefined ? Number(user.enableEmail) : 0;
 };
@@ -37,13 +40,14 @@ User.create = function (newUser, profileData, pathwayData, result) {
       if (beginError) return rollback(beginError);
 
       client.query(
-        'INSERT INTO users (username, password, active, admin, "enableEmail") VALUES ($1, $2, $3, $4, $5) RETURNING *',
+        'INSERT INTO users (username, password, active, admin, "enableEmail", entity_access) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
         [
           newUser.username,
           newUser.password,
           newUser.active,
           newUser.admin,
           newUser.enableEmail ?? 0,
+          newUser.entityAccess,
         ],
         (userError, userResult) => {
           if (userError) return rollback(userError);
@@ -185,6 +189,48 @@ User.getAdmins = function (result) {
       }
 
       result(null, res.rows);
+    },
+  );
+};
+
+User.getEntityAccessUsers = function (result) {
+  db.query(
+    `SELECT u.id, u.username, u.active, u.entity_access,
+            p.firstname, p.lastname, p.email
+     FROM users u
+     LEFT JOIN profile p ON p.user_id = u.id
+     WHERE u.admin <> 1
+     ORDER BY u.active DESC, COALESCE(p.firstname, u.username) ASC`,
+    function (err, res) {
+      if (err) return result(err, null);
+      result(null, res.rows);
+    },
+  );
+};
+
+User.setNncAccess = function (userId, enabled, result) {
+  db.query(
+    `UPDATE users
+     SET entity_access = CASE WHEN $2 THEN ARRAY['nnc']::TEXT[] ELSE ARRAY[]::TEXT[] END
+     WHERE id = $1 AND admin <> 1 AND active = 1
+     RETURNING id, username, active, entity_access`,
+    [userId, enabled],
+    function (err, res) {
+      if (err) return result(err, null);
+      if (!res.rows.length) return result({ kind: "not_found" }, null);
+      result(null, res.rows[0]);
+    },
+  );
+};
+
+User.getAccessById = function (userId, result) {
+  db.query(
+    "SELECT id, username, admin, entity_access, active FROM users WHERE id = $1",
+    [userId],
+    function (err, res) {
+      if (err) return result(err, null);
+      if (!res.rows.length) return result({ kind: "not_found" }, null);
+      result(null, res.rows[0]);
     },
   );
 };

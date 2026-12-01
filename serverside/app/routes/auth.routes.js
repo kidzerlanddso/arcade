@@ -16,6 +16,9 @@ module.exports = (app) => {
     auth.getMembershipRequests,
   );
   app.get("/admin", verifyToken, verifyAdmin, auth.getAdmins);
+  app.get("/auth/entity-users", verifyToken, verifyAdmin, auth.getEntityAccessUsers);
+  app.post("/auth/entity-users", verifyToken, verifyAdmin, auth.createNncUser);
+  app.put("/auth/entity-users/:id", verifyToken, verifyAdmin, auth.setNncUserAccess);
   // app.get("/data/dynamicdata", verifyToken, verifyAdmin, auth.getDynamicData);
   // app.post("/data/addExpertise", verifyToken, verifyAdmin, auth.addExpertise);
   // app.delete("/data/dynamicdata/:name", verifyToken, verifyAdmin, auth.deleteDynamicData);

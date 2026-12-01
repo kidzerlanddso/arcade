@@ -35,20 +35,37 @@ function Login() {
       const token = response.data.token;
       const isAdmin = Number(response.data.admin) === 1;
       const isSparkles = Number(response.data.sparkles) === 1;
+      const entityAccess = Array.isArray(response.data.entityAccess)
+        ? response.data.entityAccess
+        : [];
 
       localStorage.setItem("token", token);
       setAccessToken(token);
       localStorage.setItem("isAdmin", String(isAdmin));
       localStorage.setItem("isSparkles", String(isSparkles));
+      localStorage.setItem("entityAccess", JSON.stringify(entityAccess));
+      if (!isAdmin) {
+        localStorage.setItem(
+          "activeEntity",
+          entityAccess.includes("nnc") ? "nnc" : "kl",
+        );
+      } else if (!["kl", "nnc"].includes(localStorage.getItem("activeEntity"))) {
+        localStorage.setItem("activeEntity", "kl");
+      }
       setStatus({
         type: "success",
         message: response.data.message || "Login successful! Redirecting...",
       });
 
       window.setTimeout(() => {
-        navigate(isSparkles && !isAdmin ? "/arcade/sparkles" : "/dashboard", {
+        navigate(
+          isSparkles && !isAdmin
+            ? "/arcade/sparkles"
+            : "/dashboard",
+          {
           replace: true,
-        });
+          },
+        );
       }, 1200);
     } catch (error) {
       console.error(error);

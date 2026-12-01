@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import api from "../api/axios";
+import api, { getCurrentEntity } from "../api/axios";
 
 const currentYear = new Date().getFullYear();
 const formatMoney = (value) =>
@@ -10,6 +10,7 @@ const formatMoney = (value) =>
   });
 
 function ArcadeDashboard() {
+  const isNnc = getCurrentEntity() === "nnc";
   const [year, setYear] = useState(currentYear);
   const [stats, setStats] = useState(null);
   const [completedYear, setCompletedYear] = useState(null);
@@ -39,7 +40,7 @@ function ArcadeDashboard() {
     return () => {
       active = false;
     };
-  }, [year]);
+  }, [year, isNnc]);
 
   const chartMaximum = useMemo(() => {
     const values = (stats?.months || []).flatMap((month) => [
@@ -57,7 +58,9 @@ function ArcadeDashboard() {
     <main className="arcade-management arcade-dashboard">
       <header className="arcade-management-header">
         <div>
-          <p className="arcade-eyebrow">KIDZERLAND · ARCADE</p>
+          <p className="arcade-eyebrow">
+            {isNnc ? "NNC · ARCADE" : "KIDZERLAND · KL"}
+          </p>
           <h1>Business intelligence</h1>
           <p>Yearly performance and month-by-month fee and payment activity.</p>
         </div>
@@ -218,8 +221,8 @@ function ArcadeDashboard() {
               <div>
                 <h2>Profit &amp; loss</h2>
                 <p>
-                  Monthly income from KL Arcade and Sparkles, less recorded
-                  expenses and card processing fees.
+                  Monthly income less recorded expenses
+                  {isNnc ? "." : " and Saloon card processing fees."}
                 </p>
               </div>
             </div>
@@ -229,10 +232,10 @@ function ArcadeDashboard() {
                   <tr>
                     <th>Month</th>
                     <th>Arcade</th>
-                    <th>Sparkles</th>
+                    {!isNnc && <th>Saloon</th>}
                     <th>Total income</th>
 
-                    <th>Card processing</th>
+                    {!isNnc && <th>Card processing</th>}
                     <th>Total expenses</th>
                     <th>Net profit / loss</th>
                   </tr>
@@ -249,9 +252,13 @@ function ArcadeDashboard() {
                       <tr key={month.month}>
                         <th scope="row">{monthName}</th>
                         <td>{formatMoney(month.arcade_income)}</td>
-                        <td>{formatMoney(month.sparkles_income)}</td>
+                        {!isNnc && (
+                          <td>{formatMoney(month.sparkles_income)}</td>
+                        )}
                         <td>{formatMoney(month.total_income)}</td>
-                        <td>{formatMoney(month.card_processing)}</td>
+                        {!isNnc && (
+                          <td>{formatMoney(month.card_processing)}</td>
+                        )}
                         <td>{formatMoney(month.total_expenses)}</td>
                         <td
                           className={
@@ -271,9 +278,9 @@ function ArcadeDashboard() {
                     <th scope="row">Year total</th>
                     {[
                       "arcade_income",
-                      "sparkles_income",
+                      ...(!isNnc ? ["sparkles_income"] : []),
                       "total_income",
-                      "card_processing",
+                      ...(!isNnc ? ["card_processing"] : []),
                       "total_expenses",
                       "net_profit",
                     ].map((key) => (

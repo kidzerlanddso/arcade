@@ -44,7 +44,7 @@ function ArcadeSparkles() {
         if (active) {
           setError(
             requestError.response?.data?.message ||
-              "Unable to load Sparkles daily payments.",
+              "Unable to load Saloon daily payments.",
           );
         }
       })
@@ -85,7 +85,7 @@ function ArcadeSparkles() {
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
-          "Unable to save Sparkles daily payment.",
+          "Unable to save Saloon daily payment.",
       );
     } finally {
       setSaving(false);
@@ -106,7 +106,7 @@ function ArcadeSparkles() {
   const deletePayment = async (payment) => {
     if (
       !window.confirm(
-        `Delete the Sparkles payment for ${String(payment.payment_date).slice(0, 10)}?`,
+        `Delete the Saloon payment for ${String(payment.payment_date).slice(0, 10)}?`,
       )
     ) {
       return;
@@ -124,7 +124,7 @@ function ArcadeSparkles() {
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
-          "Unable to delete Sparkles daily payment.",
+          "Unable to delete Saloon daily payment.",
       );
     }
   };
@@ -140,7 +140,7 @@ function ArcadeSparkles() {
       <header className="arcade-management-header">
         <div>
           <p className="arcade-eyebrow">KIDZERLAND</p>
-          <h1>Sparkles daily payments</h1>
+          <h1>Saloon daily payments</h1>
           <p>Record each day’s cash and card takings.</p>
         </div>
       </header>
@@ -230,7 +230,7 @@ function ArcadeSparkles() {
         </div>
         {loading ? (
           <p className="arcade-muted" role="status">
-            Loading Sparkles payments…
+            Loading Saloon payments…
           </p>
         ) : payments.length ? (
           <div className="table-responsive">
@@ -279,7 +279,7 @@ function ArcadeSparkles() {
             </table>
           </div>
         ) : (
-          <p className="arcade-muted">No Sparkles daily payments recorded.</p>
+          <p className="arcade-muted">No Saloon daily payments recorded.</p>
         )}
       </section>
     </main>

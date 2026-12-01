@@ -1,7 +1,8 @@
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useState } from "react";
-import api, { setAccessToken } from "../api/axios";
+import api, { getCurrentEntity, setAccessToken } from "../api/axios";
 import kl_logo from "../assets/logo.png";
+import nnc_logo from "../assets/nnc_logo.png";
 
 const readSession = () => {
   const token = localStorage.getItem("token");
@@ -10,6 +11,7 @@ const readSession = () => {
       authenticated: false,
       admin: false,
       sparkles: false,
+      entityAccess: [],
       username: "Account",
     };
 
@@ -17,17 +19,29 @@ const readSession = () => {
     const payload = JSON.parse(atob(token.split(".")[1] || ""));
     const admin = [true, 1, "1", "true"].includes(payload.admin);
     const sparkles = [true, 1, "1", "true"].includes(payload.sparkles);
+    const entityAccess = Array.isArray(payload.entityAccess)
+      ? payload.entityAccess
+      : [];
     return {
       authenticated: true,
       admin,
       sparkles,
+      entityAccess,
       username: payload.username || "Account",
     };
   } catch {
+    const storedEntityAccess = (() => {
+      try {
+        return JSON.parse(localStorage.getItem("entityAccess") || "[]");
+      } catch {
+        return [];
+      }
+    })();
     return {
       authenticated: true,
       admin: ["true", "1"].includes(localStorage.getItem("isAdmin")),
       sparkles: ["true", "1"].includes(localStorage.getItem("isSparkles")),
+      entityAccess: Array.isArray(storedEntityAccess) ? storedEntityAccess : [],
       username: "Account",
     };
   }
@@ -36,9 +50,15 @@ const readSession = () => {
 const isStrongPassword = (value) =>
   /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/.test(value);
 
-function ProtectedRoute({ children, adminOnly = false, sparklesOnly = false }) {
+function ProtectedRoute({
+  children,
+  adminOnly = false,
+  entityOnly = false,
+  sparklesOnly = false,
+}) {
   const navigate = useNavigate();
   const session = readSession();
+  const activeEntity = getCurrentEntity();
   const [menuOpen, setMenuOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [formData, setFormData] = useState({
@@ -57,6 +77,8 @@ function ProtectedRoute({ children, adminOnly = false, sparklesOnly = false }) {
       localStorage.removeItem("token");
       localStorage.removeItem("isAdmin");
       localStorage.removeItem("isSparkles");
+      localStorage.removeItem("entityAccess");
+      localStorage.removeItem("activeEntity");
       navigate("/login", { replace: true });
     }
   };
@@ -106,6 +128,9 @@ function ProtectedRoute({ children, adminOnly = false, sparklesOnly = false }) {
       <Navigate to="/login" replace />
     );
   }
+  if (entityOnly && !session.admin && !session.entityAccess.length) {
+    return <Navigate to="/login" replace />;
+  }
   if (sparklesOnly && !session.admin && !session.sparkles) {
     return <Navigate to="/login" replace />;
   }
@@ -128,7 +153,10 @@ function ProtectedRoute({ children, adminOnly = false, sparklesOnly = false }) {
             }
           >
             <span className="app-brand-title">
-              <img src={kl_logo} alt="" />
+              <img
+                src={activeEntity === "nnc" ? nnc_logo : kl_logo}
+                alt=""
+              />
             </span>
           </Link>
           <button
@@ -150,22 +178,23 @@ function ProtectedRoute({ children, adminOnly = false, sparklesOnly = false }) {
             className={`app-header-nav${menuOpen ? " is-open" : ""}`}
             aria-label="Main navigation"
           >
-            {session.admin ? (
+            {session.admin || session.entityAccess.length > 0 ? (
               <>
                 <Link to="/dashboard" onClick={() => setMenuOpen(false)}>
                   Dashboard
                 </Link>
                 <Link to="/arcade/customers" onClick={() => setMenuOpen(false)}>
-                  KL Arcade
+                  Customers
                 </Link>
               </>
             ) : null}
-            {(session.admin || session.sparkles) && (
+            {(session.sparkles ||
+              (session.admin && getCurrentEntity() === "kl")) && (
               <Link to="/arcade/sparkles" onClick={() => setMenuOpen(false)}>
-                Sparkles
+                Saloon
               </Link>
             )}
-            {session.admin ? (
+            {session.admin || session.entityAccess.length > 0 ? (
               <>
                 <Link
                   to="/arcade/receivables"
@@ -178,6 +207,30 @@ function ProtectedRoute({ children, adminOnly = false, sparklesOnly = false }) {
                 </Link>
               </>
             ) : null}
+            {session.admin && (
+              <>
+                <label className="app-entity-picker">
+                  Entity
+                  <select
+                    value={getCurrentEntity()}
+                    onChange={(event) => {
+                      localStorage.setItem("activeEntity", event.target.value);
+                      window.location.assign("/dashboard");
+                    }}
+                    aria-label="Select business entity"
+                  >
+                    <option value="kl">KL</option>
+                    <option value="nnc">NNC</option>
+                  </select>
+                </label>
+                <Link
+                  to="/admin/nnc-users"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  NNC users
+                </Link>
+              </>
+            )}
             <details className="profile-menu">
               <summary className="profile-menu-button">
                 {session.username}

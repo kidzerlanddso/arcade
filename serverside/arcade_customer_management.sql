@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS arcade_hourly_fee_payments (
     hours_worked INTEGER NOT NULL CHECK (hours_worked > 0),
     amount NUMERIC(12,2) NOT NULL CHECK (amount > 0),
     payment_method VARCHAR(30) NOT NULL DEFAULT 'cash'
-        CHECK (payment_method IN ('cash', 'card')),
+        CHECK (payment_method IN ('cash', 'bank_transfer', 'card')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

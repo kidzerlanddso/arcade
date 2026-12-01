@@ -1,7 +1,10 @@
-const db = require("../models/db");
+const db = require("../models/entityDb");
 const { buildInvoiceHtml, saveInvoice } = require("../services/arcadeInvoice");
 
-const allowedPaymentMethods = ["cash", "bank_transfer", "card"];
+const allowedPaymentMethods = (entity) =>
+  entity === "nnc"
+    ? ["cash", "bank_transfer"]
+    : ["cash", "bank_transfer", "card"];
 const firstDayOfCurrentMonth = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
@@ -82,7 +85,8 @@ exports.getCustomerById = async (req, res) => {
     }
 
     const contactsResult = await db.query(
-      `SELECT * FROM arcade_customer_contacts WHERE customer_id = $1 ORDER BY is_primary DESC, id ASC`,
+      `SELECT * FROM arcade_customer_contacts
+       WHERE customer_id = $1 ORDER BY is_primary DESC, id ASC`,
       [customerId],
     );
 
@@ -90,6 +94,7 @@ exports.getCustomerById = async (req, res) => {
       `
         SELECT f.*
         FROM arcade_fees f
+        JOIN arcade_customers c ON c.id = f.customer_id
         WHERE f.customer_id = $1
         ORDER BY f.issued_on DESC, f.id DESC
       `,
@@ -234,6 +239,14 @@ exports.createContact = async (req, res) => {
       return res.status(400).json({ message: "At least one of phone or email is required." });
     }
 
+    const customer = await db.query(
+      "SELECT id FROM arcade_customers WHERE id = $1",
+      [customerId],
+    );
+    if (!customer.rowCount) {
+      return res.status(404).json({ message: "Customer not found." });
+    }
+
     const result = await db.query(
       `
         INSERT INTO arcade_customer_contacts (customer_id, contact_name, phone, email, contact_role, is_primary)
@@ -279,7 +292,9 @@ exports.updateContact = async (req, res) => {
     client = await db.connect();
     await client.query("BEGIN");
     const existing = await client.query(
-      "SELECT customer_id FROM arcade_customer_contacts WHERE id = $1 FOR UPDATE",
+      `SELECT cc.customer_id FROM arcade_customer_contacts cc
+       JOIN arcade_customers c ON c.id = cc.customer_id
+       WHERE cc.id = $1 FOR UPDATE OF cc`,
       [contactId],
     );
     if (!existing.rowCount) {
@@ -331,7 +346,10 @@ exports.deleteContact = async (req, res) => {
   }
   try {
     const result = await db.query(
-      "DELETE FROM arcade_customer_contacts WHERE id = $1 RETURNING id",
+      `DELETE FROM arcade_customer_contacts cc
+       USING arcade_customers c
+       WHERE cc.id = $1 AND c.id = cc.customer_id
+       RETURNING cc.id`,
       [contactId],
     );
     if (!result.rowCount) {
@@ -359,7 +377,10 @@ exports.createFee = async (req, res) => {
       return res.status(400).json({ message: "Fee amount must be greater than zero." });
     }
 
-    const customerExists = await db.query("SELECT id FROM arcade_customers WHERE id = $1", [customerId]);
+    const customerExists = await db.query(
+      "SELECT id FROM arcade_customers WHERE id = $1",
+      [customerId],
+    );
     if (customerExists.rowCount === 0) {
       return res.status(404).json({ message: "Customer not found." });
     }
@@ -483,7 +504,13 @@ exports.deleteFee = async (req, res) => {
   }
 
   try {
-    const result = await db.query("DELETE FROM arcade_fees WHERE id = $1 RETURNING id", [feeId]);
+    const result = await db.query(
+      `DELETE FROM arcade_fees f
+       USING arcade_customers c
+       WHERE f.id = $1 AND c.id = f.customer_id
+       RETURNING f.id`,
+      [feeId],
+    );
     if (result.rowCount === 0) {
       return res.status(404).json({ message: "Fee not found." });
     }
@@ -507,8 +534,8 @@ exports.createPayment = async (req, res) => {
       return res.status(400).json({ message: "A valid customer ID is required." });
     }
 
-    if (!allowedPaymentMethods.includes(paymentMethod)) {
-      return res.status(400).json({ message: "Payment method must be one of: cash, bank_transfer, card." });
+    if (!allowedPaymentMethods(req.entity).includes(paymentMethod)) {
+      return res.status(400).json({ message: `Payment method must be one of: ${allowedPaymentMethods(req.entity).join(", ")}.` });
     }
 
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -522,7 +549,10 @@ exports.createPayment = async (req, res) => {
     client = await db.connect();
     await client.query("BEGIN");
 
-    const customerExists = await client.query("SELECT id, name FROM arcade_customers WHERE id = $1", [customerId]);
+    const customerExists = await client.query(
+      "SELECT id, name FROM arcade_customers WHERE id = $1",
+      [customerId],
+    );
     if (customerExists.rowCount === 0) {
       const error = new Error("Customer not found.");
       error.statusCode = 404;
@@ -547,7 +577,10 @@ exports.createPayment = async (req, res) => {
         }
 
         const feeCheck = await client.query(
-          `SELECT customer_id, amount, description, issued_on FROM arcade_fees WHERE id = $1`,
+          `SELECT f.customer_id, f.amount, f.description, f.issued_on
+           FROM arcade_fees f
+           JOIN arcade_customers c ON c.id = f.customer_id
+           WHERE f.id = $1`,
           [feeId],
         );
 
@@ -588,7 +621,7 @@ exports.createPayment = async (req, res) => {
       `,
       [customerId, amount, paymentMethod, req.body?.paid_on || new Date().toISOString().slice(0, 10), req.body?.reference || null],
     );
-    const invoiceNumber = `AR-${customerId}-${paymentResult.rows[0].id}`;
+    const invoiceNumber = `${req.entity === "nnc" ? "NNC" : "AR"}-${customerId}-${paymentResult.rows[0].id}`;
     const payment = { ...paymentResult.rows[0], invoice_number: invoiceNumber };
     const invoiceAllocations = validatedAllocations.map((allocation) => ({
       description: allocation.description,
@@ -601,6 +634,7 @@ exports.createPayment = async (req, res) => {
         customerName: customerExists.rows[0].name,
         payment,
         allocations: invoiceAllocations,
+        entityName: req.entity === "nnc" ? "NNC" : "KIDZERLAND FZE",
       }),
     );
     await client.query(
@@ -648,15 +682,18 @@ exports.updatePayment = async (req, res) => {
   if (!Number.isFinite(amount) || amount <= 0) {
     return res.status(400).json({ message: "Payment amount must be greater than zero." });
   }
-  if (!allowedPaymentMethods.includes(paymentMethod)) {
-    return res.status(400).json({ message: "Payment method must be one of: cash, bank_transfer, card." });
+  if (!allowedPaymentMethods(req.entity).includes(paymentMethod)) {
+    return res.status(400).json({ message: `Payment method must be one of: ${allowedPaymentMethods(req.entity).join(", ")}.` });
   }
 
   try {
     client = await db.connect();
     await client.query("BEGIN");
     const existing = await client.query(
-      "SELECT p.customer_id, p.paid_on, p.invoice_number, c.name AS customer_name FROM arcade_payments p JOIN arcade_customers c ON c.id = p.customer_id WHERE p.id = $1 FOR UPDATE OF p",
+      `SELECT p.customer_id, p.paid_on, p.invoice_number, c.name AS customer_name
+       FROM arcade_payments p
+       JOIN arcade_customers c ON c.id = p.customer_id
+       WHERE p.id = $1 FOR UPDATE OF p`,
       [paymentId],
     );
     if (existing.rowCount === 0) {
@@ -677,7 +714,12 @@ exports.updatePayment = async (req, res) => {
         error.statusCode = 400;
         throw error;
       }
-      const fee = await client.query("SELECT customer_id FROM arcade_fees WHERE id = $1", [feeId]);
+      const fee = await client.query(
+        `SELECT f.customer_id FROM arcade_fees f
+         JOIN arcade_customers c ON c.id = f.customer_id
+         WHERE f.id = $1`,
+        [feeId],
+      );
       if (fee.rowCount === 0 || Number(fee.rows[0].customer_id) !== customerId) {
         const error = new Error(`Fee ${feeId} does not belong to this customer.`);
         error.statusCode = 400;
@@ -692,7 +734,9 @@ exports.updatePayment = async (req, res) => {
       throw error;
     }
 
-    const invoiceNumber = existing.rows[0].invoice_number || `AR-${customerId}-${paymentId}`;
+    const invoiceNumber =
+      existing.rows[0].invoice_number ||
+      `${req.entity === "nnc" ? "NNC" : "AR"}-${customerId}-${paymentId}`;
     const result = await client.query(
       `UPDATE arcade_payments
        SET amount = $2, payment_method = $3, paid_on = $4, reference = $5, notes = NULL
@@ -722,6 +766,7 @@ exports.updatePayment = async (req, res) => {
         customerName: existing.rows[0].customer_name,
         payment,
         allocations: invoiceAllocationResult.rows,
+        entityName: req.entity === "nnc" ? "NNC" : "KIDZERLAND FZE",
       }),
     );
     await client.query(
@@ -746,7 +791,13 @@ exports.deletePayment = async (req, res) => {
     return res.status(400).json({ message: "A valid payment ID is required." });
   }
   try {
-    const result = await db.query("DELETE FROM arcade_payments WHERE id = $1 RETURNING id", [paymentId]);
+    const result = await db.query(
+      `DELETE FROM arcade_payments p
+       USING arcade_customers c
+       WHERE p.id = $1 AND c.id = p.customer_id
+       RETURNING p.id`,
+      [paymentId],
+    );
     if (result.rowCount === 0) {
       return res.status(404).json({ message: "Payment not found." });
     }
@@ -790,8 +841,8 @@ exports.createHourlyFeePayment = async (req, res) => {
   if (!isValidPaymentDate(paidOn)) {
     return res.status(400).json({ message: "Enter a valid payment date." });
   }
-  if (!["cash", "card"].includes(paymentMethod)) {
-    return res.status(400).json({ message: "Choose cash or card as the payment method." });
+  if (!allowedPaymentMethods(req.entity).includes(paymentMethod)) {
+    return res.status(400).json({ message: `Choose one of: ${allowedPaymentMethods(req.entity).join(", ")}.` });
   }
   if (!Number.isInteger(hours) || hours <= 0 || hours > 10000) {
     return res.status(400).json({ message: "Hours must be a whole number greater than zero." });
@@ -908,13 +959,16 @@ exports.getPaymentReport = async (req, res) => {
   if (source !== "arcade" && source !== "sparkles") {
     return res.status(400).json({ message: "Choose a valid receivables source." });
   }
+  if (source === "sparkles" && req.entity !== "kl") {
+    return res.status(403).json({ message: "Sparkles is available only in the KL entity." });
+  }
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     return res.status(400).json({ message: "Choose a valid reporting month." });
   }
   const validMethods =
     source === "sparkles"
       ? ["cash", "card"]
-      : allowedPaymentMethods;
+      : allowedPaymentMethods(req.entity);
   if (paymentMethod !== "all" && !validMethods.includes(paymentMethod)) {
     return res.status(400).json({ message: "Choose a valid payment method." });
   }
@@ -1002,16 +1056,18 @@ exports.getPaymentReport = async (req, res) => {
         `
           WITH fee_totals AS (
             SELECT customer_id, SUM(amount) AS expected_fees
-            FROM arcade_fees
+            FROM arcade_fees f
+            JOIN arcade_customers c ON c.id = f.customer_id
             WHERE issued_on >= $1 AND issued_on < $2
             GROUP BY customer_id
           ), payment_totals AS (
-            SELECT customer_id, SUM(amount) AS received
-            FROM arcade_payments
-            WHERE paid_on >= $1
-              AND paid_on < $2
-              AND ($3 = 'all' OR payment_method = $3)
-            GROUP BY customer_id
+            SELECT p.customer_id, SUM(p.amount) AS received
+            FROM arcade_payments p
+            JOIN arcade_customers c ON c.id = p.customer_id
+            WHERE p.paid_on >= $1
+              AND p.paid_on < $2
+              AND ($3 = 'all' OR p.payment_method = $3)
+            GROUP BY p.customer_id
           )
           SELECT c.id AS customer_id,
                  c.name AS customer_name,
@@ -1029,11 +1085,13 @@ exports.getPaymentReport = async (req, res) => {
         [monthStart, nextMonthStart, paymentMethod],
       ),
       db.query(`
-        SELECT TO_CHAR(paid_on, 'YYYY-MM') AS month
-        FROM arcade_payments
+        SELECT TO_CHAR(p.paid_on, 'YYYY-MM') AS month
+        FROM arcade_payments p
+        JOIN arcade_customers c ON c.id = p.customer_id
         UNION
-        SELECT TO_CHAR(issued_on, 'YYYY-MM') AS month
-        FROM arcade_fees
+        SELECT TO_CHAR(f.issued_on, 'YYYY-MM') AS month
+        FROM arcade_fees f
+        JOIN arcade_customers c ON c.id = f.customer_id
         UNION
         SELECT TO_CHAR(paid_on, 'YYYY-MM') AS month
         FROM arcade_hourly_fee_payments
@@ -1081,14 +1139,23 @@ exports.getDashboardStats = async (req, res) => {
       db.query(
         `
           SELECT
-            COALESCE((SELECT SUM(amount) FROM arcade_fees
-              WHERE issued_on >= make_date($1, 1, 1)
-                AND issued_on < make_date($1 + 1, 1, 1)), 0) AS fees_total,
-            COALESCE((SELECT SUM(amount) FROM arcade_payments
-              WHERE paid_on >= make_date($1, 1, 1)
-                AND paid_on < make_date($1 + 1, 1, 1)), 0) AS payments_total,
-            COALESCE((SELECT SUM(amount) FROM arcade_fees), 0)
-              - COALESCE((SELECT SUM(allocated_amount) FROM arcade_payment_allocations), 0)
+            COALESCE((SELECT SUM(f.amount) FROM arcade_fees f
+              JOIN arcade_customers c ON c.id = f.customer_id
+              WHERE f.issued_on >= make_date($1, 1, 1)
+                AND f.issued_on < make_date($1 + 1, 1, 1)
+                ), 0) AS fees_total,
+            COALESCE((SELECT SUM(p.amount) FROM arcade_payments p
+              JOIN arcade_customers c ON c.id = p.customer_id
+              WHERE p.paid_on >= make_date($1, 1, 1)
+                AND p.paid_on < make_date($1 + 1, 1, 1)
+                ), 0) AS payments_total,
+            COALESCE((SELECT SUM(f.amount) FROM arcade_fees f
+              JOIN arcade_customers c ON c.id = f.customer_id
+              ), 0)
+              - COALESCE((SELECT SUM(pa.allocated_amount)
+                FROM arcade_payment_allocations pa
+                JOIN arcade_customers c ON c.id = pa.customer_id
+                ), 0)
               AS outstanding_balance
         `,
         [year],
@@ -1098,16 +1165,18 @@ exports.getDashboardStats = async (req, res) => {
           WITH months AS (
             SELECT generate_series(1, 12)::int AS month
           ), fee_totals AS (
-            SELECT EXTRACT(MONTH FROM issued_on)::int AS month, SUM(amount) AS total
-            FROM arcade_fees
-            WHERE issued_on >= make_date($1, 1, 1)
-              AND issued_on < make_date($1 + 1, 1, 1)
+            SELECT EXTRACT(MONTH FROM f.issued_on)::int AS month, SUM(f.amount) AS total
+            FROM arcade_fees f
+            JOIN arcade_customers c ON c.id = f.customer_id
+            WHERE f.issued_on >= make_date($1, 1, 1)
+              AND f.issued_on < make_date($1 + 1, 1, 1)
             GROUP BY 1
           ), payment_totals AS (
-            SELECT EXTRACT(MONTH FROM paid_on)::int AS month, SUM(amount) AS total
-            FROM arcade_payments
-            WHERE paid_on >= make_date($1, 1, 1)
-              AND paid_on < make_date($1 + 1, 1, 1)
+            SELECT EXTRACT(MONTH FROM p.paid_on)::int AS month, SUM(p.amount) AS total
+            FROM arcade_payments p
+            JOIN arcade_customers c ON c.id = p.customer_id
+            WHERE p.paid_on >= make_date($1, 1, 1)
+              AND p.paid_on < make_date($1 + 1, 1, 1)
             GROUP BY 1
           )
           SELECT months.month,
@@ -1128,10 +1197,11 @@ exports.getDashboardStats = async (req, res) => {
             SELECT EXTRACT(MONTH FROM arcade_payments.paid_on)::int AS month,
                    SUM(arcade_payments.amount) AS total
             FROM (
-              SELECT paid_on, amount
-              FROM arcade_payments
-              WHERE paid_on >= make_date($1, 1, 1)
-                AND paid_on < make_date($1 + 1, 1, 1)
+              SELECT p.paid_on, p.amount
+              FROM arcade_payments p
+              JOIN arcade_customers c ON c.id = p.customer_id
+              WHERE p.paid_on >= make_date($1, 1, 1)
+                AND p.paid_on < make_date($1 + 1, 1, 1)
               UNION ALL
               SELECT paid_on, amount
               FROM arcade_hourly_fee_payments
@@ -1145,6 +1215,7 @@ exports.getDashboardStats = async (req, res) => {
             FROM sparkles_daily_payments
             WHERE payment_date >= make_date($1, 1, 1)
               AND payment_date < make_date($1 + 1, 1, 1)
+              AND $2 = 'kl'
             GROUP BY 1
           ), manual_expenses AS (
             SELECT EXTRACT(MONTH FROM expense_date)::int AS month, SUM(amount) AS total
@@ -1161,11 +1232,12 @@ exports.getDashboardStats = async (req, res) => {
             SELECT EXTRACT(MONTH FROM card_payments.paid_on)::int AS month,
                    ROUND(SUM(card_payments.amount) * 0.022, 2) AS total
             FROM (
-              SELECT paid_on, amount
-              FROM arcade_payments
-              WHERE payment_method = 'card'
-                AND paid_on >= make_date($1, 1, 1)
-                AND paid_on < make_date($1 + 1, 1, 1)
+              SELECT p.paid_on, p.amount
+              FROM arcade_payments p
+              JOIN arcade_customers c ON c.id = p.customer_id
+              WHERE p.payment_method = 'card'
+                AND p.paid_on >= make_date($1, 1, 1)
+                AND p.paid_on < make_date($1 + 1, 1, 1)
               UNION ALL
               SELECT paid_on, amount
               FROM arcade_hourly_fee_payments
@@ -1180,6 +1252,7 @@ exports.getDashboardStats = async (req, res) => {
             FROM sparkles_daily_payments
             WHERE payment_date >= make_date($1, 1, 1)
               AND payment_date < make_date($1 + 1, 1, 1)
+              AND $2 = 'kl'
             GROUP BY 1
           ), monthly_totals AS (
             SELECT months.month,
@@ -1210,7 +1283,7 @@ exports.getDashboardStats = async (req, res) => {
           FROM monthly_totals
           ORDER BY month
         `,
-        [year],
+        [year, req.entity],
       ),
     ]);
 
