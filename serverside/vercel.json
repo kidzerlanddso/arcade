@@ -6,7 +6,7 @@
         { "key": "Access-Control-Allow-Credentials", "value": "true" },
         {
           "key": "Access-Control-Allow-Origin",
-          "value": "https://arcade-ochre-gamma.vercel.app, https://kl-arcade.vercel.app "
+          "value": "https://kl-arcade.vercel.app "
         },
         {
           "key": "Access-Control-Allow-Methods",
