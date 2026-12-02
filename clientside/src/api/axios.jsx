@@ -32,15 +32,20 @@ export const getCurrentEntity = () => {
   const token = getStoredToken();
   const payload = token ? parseTokenPayload(token) : null;
   const isAdmin = [true, 1, "1", "true"].includes(payload?.admin);
+  const isSparkles = [true, 1, "1", "true"].includes(payload?.sparkles);
   const entityAccess = Array.isArray(payload?.entityAccess)
     ? payload.entityAccess
     : [];
+  const allowedEntities = [
+    ...new Set([...entityAccess, ...(isSparkles ? ["kl"] : [])]),
+  ];
   if (isAdmin) {
     const storedEntity = localStorage.getItem("activeEntity");
     return ["kl", "nnc"].includes(storedEntity) ? storedEntity : "kl";
   }
-  if (entityAccess.includes("nnc")) return "nnc";
-  return "kl";
+  const storedEntity = localStorage.getItem("activeEntity");
+  if (allowedEntities.includes(storedEntity)) return storedEntity;
+  return allowedEntities[0] || "kl";
 };
 
 const parseTokenPayload = (token) => {

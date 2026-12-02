@@ -201,6 +201,78 @@ $rhs-charcoal: #25282a;
   border-bottom-color: $rhs-navy-blue;
   color: $rhs-navy-blue;
 }
+.arcade-receivables-tabs {
+  gap: 0.55rem;
+  margin-top: 1.5rem;
+  border-bottom: 0;
+}
+.arcade-receivables-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid #dce5f1;
+  border-bottom: 3px solid transparent;
+  border-radius: 0.75rem 0.75rem 0 0;
+  background: #f5f8fc;
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+.arcade-receivables-tabs button:hover {
+  background: #eaf1fa;
+  color: $rhs-navy-blue;
+}
+.arcade-receivables-tabs button.active {
+  border-color: #cbdcf1;
+  border-bottom-color: $rhs-navy-blue;
+  background: #fff;
+  color: $rhs-navy-blue;
+  box-shadow: 0 4px 12px rgba(33, 46, 82, 0.08);
+}
+.arcade-tab-count {
+  display: inline-grid;
+  min-width: 1.5rem;
+  height: 1.5rem;
+  padding: 0 0.35rem;
+  place-items: center;
+  border-radius: 999px;
+  background: #dceaf8;
+  color: $rhs-navy-blue;
+  font-size: 0.75rem;
+  line-height: 1;
+}
+.arcade-tab-count-accent {
+  background: #dff3e7;
+  color: #17613a;
+}
+.arcade-receivables-tab-panel {
+  min-height: 12rem;
+  padding: 0.5rem 1rem 1rem;
+  border: 1px solid #dce5f1;
+  border-radius: 0 0.75rem 0.75rem;
+  background: linear-gradient(145deg, #fff 60%, #f6f9ff);
+}
+.arcade-receivables-tab-panel:focus {
+  outline: 2px solid rgba(33, 46, 82, 0.25);
+  outline-offset: 2px;
+}
+.arcade-receivables-panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.85rem;
+}
+.arcade-receivables-panel-heading .arcade-report-subheading {
+  margin-top: 0.7rem;
+}
+.arcade-receivables-panel-heading p {
+  margin: 0;
+  color: #667085;
+  font-size: 0.9rem;
+}
 .arcade-month-picker {
   display: grid;
   gap: 0.35rem;
@@ -1107,6 +1179,104 @@ a {
 
 .app-header-nav a:hover {
   color: $primary-blue;
+}
+
+.app-admin-menu {
+  position: relative;
+}
+
+.app-admin-menu > summary {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid $soft-border;
+  border-radius: 0.55rem;
+  background: #fff;
+  color: $dark-text;
+  cursor: pointer;
+  font-weight: 600;
+  list-style: none;
+}
+
+.app-admin-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.app-admin-menu > summary::after {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: "";
+  transform: translateY(-0.12rem) rotate(45deg);
+  transition: transform 150ms ease;
+}
+
+.app-admin-menu[open] > summary::after {
+  transform: translateY(0.1rem) rotate(225deg);
+}
+
+.app-admin-menu > summary:hover,
+.app-admin-menu > summary:focus-visible,
+.app-admin-menu[open] > summary {
+  border-color: #b7c8e0;
+  background: #f5f8fc;
+  color: $rhs-navy-blue;
+}
+
+.app-admin-menu-panel {
+  position: absolute;
+  top: calc(100% + 0.55rem);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  min-width: 190px;
+  gap: 0.2rem;
+  padding: 0.4rem;
+  border: 1px solid $soft-border;
+  border-radius: 0.7rem;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.16);
+}
+
+.app-admin-menu-panel a,
+.app-admin-menu-panel button {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  padding: 0.55rem 0.75rem;
+  border: 0;
+  border-radius: 0.45rem;
+  background: transparent;
+  color: $dark-text;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.app-admin-menu-panel a:hover,
+.app-admin-menu-panel a:focus-visible,
+.app-admin-menu-panel button:hover,
+.app-admin-menu-panel button:focus-visible {
+  background: #f0f6ff;
+  color: $primary-blue;
+}
+
+.app-admin-menu-panel button.is-current {
+  background: #edf4fc;
+  color: $rhs-navy-blue;
+  font-weight: 700;
+}
+
+.app-admin-menu-panel a {
+  margin-top: 0.2rem;
+  border-top: 1px solid #e8edf4;
+  border-radius: 0;
 }
 
 .app-entity-picker {
@@ -2420,6 +2590,13 @@ a {
 
 .forgot-password-form .form-status {
   margin: 0;
+}
+
+.customer-name {
+  //font-size: 1.2rem;
+  font-weight: 600;
+  color: navy;
+  text-decoration: none;
 }
 
 .register-button,
@@ -5882,6 +6059,8 @@ a {
   .app-header-nav > a,
   .app-entity-picker,
   .app-entity-picker select,
+  .app-admin-menu,
+  .app-admin-menu > summary,
   .profile-menu-button,
   .app-header-logout {
     width: 100%;
@@ -5892,6 +6071,21 @@ a {
 
   .app-entity-picker {
     justify-content: space-between;
+  }
+
+  .app-admin-menu > summary {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  .app-admin-menu-panel {
+    position: static;
+    min-width: 0;
+    margin: 0 0 0.5rem 0.5rem;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: #f7f9fc;
   }
 
   .profile-menu-panel {

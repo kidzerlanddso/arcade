@@ -60,9 +60,12 @@ const verifyEntityAccess = function(req, res, next) {
   ).toLowerCase();
   const allowedEntities = req.isAdmin
     ? ["kl", "nnc"]
-    : req.isSparkles
-      ? ["kl"]
-      : req.entityAccess;
+    : [
+        ...new Set([
+          ...req.entityAccess,
+          ...(req.isSparkles ? ["kl"] : []),
+        ]),
+      ];
   const entity =
     requestedEntity ||
     (req.isAdmin ? "kl" : allowedEntities.length === 1 ? allowedEntities[0] : "");

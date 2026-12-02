@@ -47,7 +47,7 @@ function Login() {
       if (!isAdmin) {
         localStorage.setItem(
           "activeEntity",
-          entityAccess.includes("nnc") ? "nnc" : "kl",
+          entityAccess.includes("kl") || isSparkles ? "kl" : "nnc",
         );
       } else if (!["kl", "nnc"].includes(localStorage.getItem("activeEntity"))) {
         localStorage.setItem("activeEntity", "kl");
@@ -58,14 +58,11 @@ function Login() {
       });
 
       window.setTimeout(() => {
-        navigate(
-          isSparkles && !isAdmin
-            ? "/arcade/sparkles"
-            : "/dashboard",
-          {
+        navigate(isAdmin ? "/dashboard" : isSparkles && !entityAccess.length
+          ? "/arcade/sparkles"
+          : "/arcade/customers", {
           replace: true,
-          },
-        );
+        });
       }, 1200);
     } catch (error) {
       console.error(error);

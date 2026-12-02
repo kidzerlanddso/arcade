@@ -59,6 +59,19 @@ function ProtectedRoute({
   const navigate = useNavigate();
   const session = readSession();
   const activeEntity = getCurrentEntity();
+  const allowedEntities = [
+    ...new Set([
+      ...session.entityAccess,
+      ...(session.sparkles ? ["kl"] : []),
+    ]),
+  ];
+  const homePath = session.admin
+    ? "/dashboard"
+    : session.sparkles && !session.entityAccess.length
+      ? "/arcade/sparkles"
+      : session.entityAccess.length
+        ? "/arcade/customers"
+        : "/login";
   const [menuOpen, setMenuOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [formData, setFormData] = useState({
@@ -122,11 +135,7 @@ function ProtectedRoute({
 
   if (!session.authenticated) return <Navigate to="/login" replace />;
   if (adminOnly && !session.admin) {
-    return session.sparkles ? (
-      <Navigate to="/arcade/sparkles" replace />
-    ) : (
-      <Navigate to="/login" replace />
-    );
+    return <Navigate to={homePath} replace />;
   }
   if (entityOnly && !session.admin && !session.entityAccess.length) {
     return <Navigate to="/login" replace />;
@@ -141,22 +150,19 @@ function ProtectedRoute({
         <div className="app-header-inner">
           <Link
             to={
-              session.sparkles && !session.admin
-                ? "/arcade/sparkles"
-                : "/dashboard"
+              homePath
             }
             className="app-brand"
             aria-label={
-              session.sparkles && !session.admin
-                ? "Sparkles home"
-                : "Dashboard home"
+              session.admin
+                ? "Dashboard home"
+                : session.sparkles && !session.entityAccess.length
+                  ? "Sparkles home"
+                  : "Customers home"
             }
           >
             <span className="app-brand-title">
-              <img
-                src={activeEntity === "nnc" ? nnc_logo : kl_logo}
-                alt=""
-              />
+              <img src={activeEntity === "nnc" ? nnc_logo : kl_logo} alt="" />
             </span>
           </Link>
           <button
@@ -178,11 +184,13 @@ function ProtectedRoute({
             className={`app-header-nav${menuOpen ? " is-open" : ""}`}
             aria-label="Main navigation"
           >
+            {session.admin ? (
+              <Link to="/dashboard" onClick={() => setMenuOpen(false)}>
+                Dashboard
+              </Link>
+            ) : null}
             {session.admin || session.entityAccess.length > 0 ? (
               <>
-                <Link to="/dashboard" onClick={() => setMenuOpen(false)}>
-                  Dashboard
-                </Link>
                 <Link to="/arcade/customers" onClick={() => setMenuOpen(false)}>
                   Customers
                 </Link>
@@ -191,7 +199,7 @@ function ProtectedRoute({
             {(session.sparkles ||
               (session.admin && getCurrentEntity() === "kl")) && (
               <Link to="/arcade/sparkles" onClick={() => setMenuOpen(false)}>
-                Saloon
+                Sparkles
               </Link>
             )}
             {session.admin || session.entityAccess.length > 0 ? (
@@ -208,28 +216,66 @@ function ProtectedRoute({
               </>
             ) : null}
             {session.admin && (
-              <>
-                <label className="app-entity-picker">
-                  Entity
-                  <select
-                    value={getCurrentEntity()}
-                    onChange={(event) => {
-                      localStorage.setItem("activeEntity", event.target.value);
-                      window.location.assign("/dashboard");
+              <details className="app-admin-menu">
+                <summary>Admin</summary>
+                <div className="app-admin-menu-panel">
+                  {[
+                    { value: "kl", label: "KL" },
+                    { value: "nnc", label: "NNC" },
+                  ].map((entity) => (
+                    <button
+                      type="button"
+                      key={entity.value}
+                      className={
+                        activeEntity === entity.value ? "is-current" : ""
+                      }
+                      aria-current={
+                        activeEntity === entity.value ? "true" : undefined
+                      }
+                      onClick={(event) => {
+                        localStorage.setItem("activeEntity", entity.value);
+                        event.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                        window.location.assign("/dashboard");
+                      }}
+                    >
+                      {entity.label}
+                      {activeEntity === entity.value ? " · Current" : ""}
+                    </button>
+                  ))}
+                  <Link
+                    to="/admin/users"
+                    onClick={(event) => {
+                      event.currentTarget
+                        .closest("details")
+                        ?.removeAttribute("open");
+                      setMenuOpen(false);
                     }}
-                    aria-label="Select business entity"
                   >
-                    <option value="kl">KL</option>
-                    <option value="nnc">NNC</option>
-                  </select>
-                </label>
-                <Link
-                  to="/admin/nnc-users"
-                  onClick={() => setMenuOpen(false)}
+                    User management
+                  </Link>
+                </div>
+              </details>
+            )}
+            {!session.admin && allowedEntities.length > 1 && (
+              <label className="app-entity-picker">
+                Entity
+                <select
+                  value={activeEntity}
+                  onChange={(event) => {
+                    localStorage.setItem("activeEntity", event.target.value);
+                    window.location.reload();
+                  }}
+                  aria-label="Select business entity"
                 >
-                  NNC users
-                </Link>
-              </>
+                  {allowedEntities.map((entity) => (
+                    <option key={entity} value={entity}>
+                      {entity === "kl" ? "KL" : "NNC"}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
             <details className="profile-menu">
               <summary className="profile-menu-button">

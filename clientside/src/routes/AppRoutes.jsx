@@ -9,7 +9,7 @@ const ArcadeCustomerManagement = lazy(
 const ArcadeReceivables = lazy(() => import("../pages/ArcadeReceivables"));
 const ArcadePayables = lazy(() => import("../pages/ArcadePayables"));
 const ArcadeSparkles = lazy(() => import("../pages/ArcadeSparkles"));
-const NncUsers = lazy(() => import("../pages/NncUsers"));
+const UserManagement = lazy(() => import("../pages/UserManagement"));
 const Dashboard = lazy(() => import("../components/Dashboard"));
 
 function AppRoutes() {
@@ -26,7 +26,7 @@ function AppRoutes() {
         <Route
           path="/dashboard"
           element={
-            <ProtectedRoute entityOnly>
+            <ProtectedRoute adminOnly>
               <Dashboard />
             </ProtectedRoute>
           }
@@ -72,10 +72,10 @@ function AppRoutes() {
           }
         />
         <Route
-          path="/admin/nnc-users"
+          path="/admin/users"
           element={
             <ProtectedRoute adminOnly>
-              <NncUsers />
+              <UserManagement />
             </ProtectedRoute>
           }
         />

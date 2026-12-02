@@ -8,6 +8,7 @@ const User = function (user) {
   this.entityAccess = Array.isArray(user.entityAccess)
     ? user.entityAccess.filter((entity) => ["kl", "nnc"].includes(entity))
     : [];
+  this.sparkles = user.sparkles !== undefined ? Number(user.sparkles) : 0;
   this.enableEmail =
     user.enableEmail !== undefined ? Number(user.enableEmail) : 0;
 };
@@ -40,7 +41,7 @@ User.create = function (newUser, profileData, pathwayData, result) {
       if (beginError) return rollback(beginError);
 
       client.query(
-        'INSERT INTO users (username, password, active, admin, "enableEmail", entity_access) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+        'INSERT INTO users (username, password, active, admin, "enableEmail", entity_access, sparkles) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
         [
           newUser.username,
           newUser.password,
@@ -48,6 +49,7 @@ User.create = function (newUser, profileData, pathwayData, result) {
           newUser.admin,
           newUser.enableEmail ?? 0,
           newUser.entityAccess,
+          newUser.sparkles,
         ],
         (userError, userResult) => {
           if (userError) return rollback(userError);
@@ -195,7 +197,7 @@ User.getAdmins = function (result) {
 
 User.getEntityAccessUsers = function (result) {
   db.query(
-    `SELECT u.id, u.username, u.active, u.entity_access,
+    `SELECT u.id, u.username, u.active, u.entity_access, u.sparkles,
             p.firstname, p.lastname, p.email
      FROM users u
      LEFT JOIN profile p ON p.user_id = u.id
@@ -208,13 +210,13 @@ User.getEntityAccessUsers = function (result) {
   );
 };
 
-User.setNncAccess = function (userId, enabled, result) {
+User.setBusinessAccess = function (userId, entityAccess, sparkles, result) {
   db.query(
     `UPDATE users
-     SET entity_access = CASE WHEN $2 THEN ARRAY['nnc']::TEXT[] ELSE ARRAY[]::TEXT[] END
+     SET entity_access = $2::TEXT[], sparkles = $3
      WHERE id = $1 AND admin <> 1 AND active = 1
-     RETURNING id, username, active, entity_access`,
-    [userId, enabled],
+     RETURNING id, username, active, entity_access, sparkles`,
+    [userId, entityAccess, Number(sparkles)],
     function (err, res) {
       if (err) return result(err, null);
       if (!res.rows.length) return result({ kind: "not_found" }, null);
@@ -225,7 +227,7 @@ User.setNncAccess = function (userId, enabled, result) {
 
 User.getAccessById = function (userId, result) {
   db.query(
-    "SELECT id, username, admin, entity_access, active FROM users WHERE id = $1",
+    "SELECT id, username, admin, entity_access, sparkles, active FROM users WHERE id = $1",
     [userId],
     function (err, res) {
       if (err) return result(err, null);

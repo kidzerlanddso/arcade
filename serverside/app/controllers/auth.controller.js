@@ -501,7 +501,7 @@ exports.refresh = function (req, res) {
           userId: user.id,
           username: user.username,
           admin: isAdmin,
-          sparkles: decoded.sparkles,
+          sparkles: Number(user.sparkles) === 1,
           entityAccess,
         },
         config.JWT_SECRET,
@@ -511,7 +511,7 @@ exports.refresh = function (req, res) {
       return res.json({
         token,
         admin: isAdmin,
-        sparkles: decoded.sparkles,
+        sparkles: Number(user.sparkles) === 1,
         entityAccess,
       });
     });
@@ -533,13 +533,25 @@ exports.getEntityAccessUsers = function (req, res) {
   });
 };
 
-exports.createNncUser = function (req, res) {
+exports.createManagedUser = function (req, res) {
   const username = String(req.body?.username || "").trim();
   const password = req.body?.password;
   const email = String(req.body?.email || "").trim();
+  const entityAccess = req.body?.entity_access;
+  const sparkles = req.body?.sparkles;
 
   if (!username || !password || !email) {
     return res.status(400).send({ message: "Username, password, and email are required." });
+  }
+  if (
+    !Array.isArray(entityAccess) ||
+    entityAccess.some((entity) => !["kl", "nnc"].includes(entity)) ||
+    typeof sparkles !== "boolean" ||
+    (!entityAccess.length && !sparkles)
+  ) {
+    return res.status(400).send({
+      message: "Select at least one valid business permission.",
+    });
   }
   if (username.length > 100 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).send({ message: "Enter a valid username and email address." });
@@ -552,7 +564,8 @@ exports.createNncUser = function (req, res) {
     username,
     password: bcrypt.hashSync(password, 10),
     active: 1,
-    entityAccess: ["nnc"],
+    entityAccess,
+    sparkles: Number(sparkles),
   });
   const profile = {
     firstname: String(req.body?.firstName || "").trim(),
@@ -565,37 +578,45 @@ exports.createNncUser = function (req, res) {
         return res.status(409).send({ message: "That username is already taken." });
       }
       return res.status(500).send({
-        message: error.message || "Unable to create the NNC user.",
+        message: error.message || "Unable to create the user.",
       });
     }
     return res.status(201).send({
-      message: "NNC user created.",
+      message: "User created.",
       user: {
         id: data.user.id,
         username: data.user.username,
         active: data.user.active,
-        entity_access: ["nnc"],
+        entity_access: entityAccess,
+        sparkles,
       },
     });
   });
 };
 
-exports.setNncUserAccess = function (req, res) {
+exports.setManagedUserAccess = function (req, res) {
   const userId = Number(req.params.id);
-  const enabled = req.body?.enabled;
-  if (!Number.isInteger(userId) || userId <= 0 || typeof enabled !== "boolean") {
-    return res.status(400).send({ message: "Choose a user and whether NNC access is enabled." });
+  const entityAccess = req.body?.entity_access;
+  const sparkles = req.body?.sparkles;
+  if (
+    !Number.isInteger(userId) ||
+    userId <= 0 ||
+    !Array.isArray(entityAccess) ||
+    entityAccess.some((entity) => !["kl", "nnc"].includes(entity)) ||
+    typeof sparkles !== "boolean"
+  ) {
+    return res.status(400).send({ message: "Choose valid business permissions." });
   }
-  User.setNncAccess(userId, enabled, (error, user) => {
+  User.setBusinessAccess(userId, entityAccess, sparkles, (error, user) => {
     if (error) {
       if (error.kind === "not_found") {
         return res.status(404).send({ message: "Active non-admin user not found." });
       }
       return res.status(500).send({
-        message: error.message || "Unable to update NNC access.",
+        message: error.message || "Unable to update user access.",
       });
     }
-    return res.status(200).send({ message: "NNC access updated.", user });
+    return res.status(200).send({ message: "User access updated.", user });
   });
 };
 

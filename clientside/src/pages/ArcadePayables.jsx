@@ -7,6 +7,13 @@ const currentMonth = () => {
   return date.toISOString().slice(0, 7);
 };
 
+const monthOptions = Array.from({ length: 12 }, (_, index) => ({
+  value: String(index + 1).padStart(2, "0"),
+  label: new Date(2020, index).toLocaleDateString(undefined, {
+    month: "long",
+  }),
+}));
+
 const today = () => {
   const date = new Date();
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
@@ -35,7 +42,14 @@ const formatMonth = (month) =>
 
 function ArcadePayables() {
   const isNnc = getCurrentEntity() === "nnc";
-  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const isAdmin = ["true", "1"].includes(localStorage.getItem("isAdmin"));
+  const restrictAnnualExpenses = isNnc && !isAdmin;
+  const [selectedMonthNumber, setSelectedMonthNumber] = useState(
+    () => currentMonth().slice(5, 7),
+  );
+  const [selectedYear, setSelectedYear] = useState(() =>
+    currentMonth().slice(0, 4),
+  );
   const [report, setReport] = useState({
     months: [currentMonth()],
     expenses: [],
@@ -49,6 +63,7 @@ function ArcadePayables() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const selectedMonth = `${selectedYear}-${selectedMonthNumber}`;
   const queryKey = `${selectedMonth}:${reloadKey}`;
   const loading = completedQuery !== queryKey;
 
@@ -109,13 +124,19 @@ function ArcadePayables() {
     (total, payment) => total + Number(payment.expense_amount || 0),
     0,
   );
-  const totalPayables = manualTotal + annualTotal + cardTotal;
-  const availableMonths = useMemo(
+  const totalPayables =
+    manualTotal +
+    (restrictAnnualExpenses ? 0 : annualTotal) +
+    (isNnc ? 0 : cardTotal);
+  const availableYears = useMemo(
     () =>
-      report.months?.includes(selectedMonth)
-        ? report.months
-        : [selectedMonth, ...(report.months || [])],
-    [report.months, selectedMonth],
+      [
+        ...new Set([
+          selectedYear,
+          ...(report.months || []).map((month) => month.slice(0, 4)),
+        ]),
+      ].sort((first, second) => second.localeCompare(first)),
+    [report.months, selectedYear],
   );
 
   const resetForm = () => {
@@ -144,7 +165,8 @@ function ArcadePayables() {
       const nextMonth = annualAmount
         ? `${form.expense_year}-${selectedMonth.slice(5, 7)}`
         : form.expense_date.slice(0, 7);
-      setSelectedMonth(nextMonth);
+      setSelectedYear(nextMonth.slice(0, 4));
+      setSelectedMonthNumber(nextMonth.slice(5, 7));
       setReloadKey((key) => key + 1);
       setNotice(editingId ? "Expense updated." : "Expense added.");
       resetForm();
@@ -225,14 +247,29 @@ function ArcadePayables() {
           </button>
         </div>
         <label className="arcade-month-picker" htmlFor="payables-month">
+          Month
           <select
             id="payables-month"
-            value={selectedMonth}
-            onChange={(event) => setSelectedMonth(event.target.value)}
+            value={selectedMonthNumber}
+            onChange={(event) => setSelectedMonthNumber(event.target.value)}
           >
-            {availableMonths.map((month) => (
-              <option key={month} value={month}>
-                {formatMonth(month)}
+            {monthOptions.map((month) => (
+              <option key={month.value} value={month.value}>
+                {month.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="arcade-month-picker" htmlFor="payables-year">
+          Year
+          <select
+            id="payables-year"
+            value={selectedYear}
+            onChange={(event) => setSelectedYear(event.target.value)}
+          >
+            {availableYears.map((year) => (
+              <option key={year} value={year}>
+                {year}
               </option>
             ))}
           </select>
@@ -259,10 +296,12 @@ function ArcadePayables() {
           <span>Manual expenses</span>
           <strong>{currency(manualTotal)}</strong>
         </article>
-        <article>
-          <span>Annual expense average</span>
-          <strong>{currency(annualTotal)}</strong>
-        </article>
+        {!restrictAnnualExpenses && (
+          <article>
+            <span>Annual expense average</span>
+            <strong>{currency(annualTotal)}</strong>
+          </article>
+        )}
         {!isNnc && (
           <article>
             <span>Card processing (2.2%)</span>
@@ -326,7 +365,7 @@ function ArcadePayables() {
                     </td>
                   </tr>
                 ))}
-                {annualExpenses.map((expense) => (
+                {!restrictAnnualExpenses && annualExpenses.map((expense) => (
                   <tr key={`annual-${expense.id}`}>
                     <td>{expense.description}</td>
                     <td>Annual average</td>
@@ -444,7 +483,9 @@ function ArcadePayables() {
                   }
                 >
                   <option value="manual">Manual expense</option>
-                  <option value="annual">Annual expense</option>
+                  {!restrictAnnualExpenses && (
+                    <option value="annual">Annual expense</option>
+                  )}
                 </select>
               </label>
               <label>

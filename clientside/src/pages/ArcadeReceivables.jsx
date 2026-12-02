@@ -8,6 +8,13 @@ const currentMonth = () => {
   return date.toISOString().slice(0, 7);
 };
 
+const monthOptions = Array.from({ length: 12 }, (_, index) => ({
+  value: String(index + 1).padStart(2, "0"),
+  label: new Date(2020, index).toLocaleDateString(undefined, {
+    month: "long",
+  }),
+}));
+
 const today = () => {
   const date = new Date();
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
@@ -31,13 +38,18 @@ function ArcadeReceivables() {
   const entity = getCurrentEntity();
   const isNnc = entity === "nnc";
   const [source, setSource] = useState("arcade");
-  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
+  const [selectedMonthNumber, setSelectedMonthNumber] = useState(() =>
+    currentMonth().slice(5, 7),
+  );
+  const [selectedYear, setSelectedYear] = useState(() =>
+    currentMonth().slice(0, 4),
+  );
   const [paymentMethod, setPaymentMethod] = useState("all");
   const [months, setMonths] = useState([currentMonth()]);
   const [payments, setPayments] = useState([]);
   const [hourlyFeePayments, setHourlyFeePayments] = useState([]);
   const [feeComparison, setFeeComparison] = useState([]);
-  const [customerListExpanded, setCustomerListExpanded] = useState(false);
+  const [activeReportTab, setActiveReportTab] = useState("payments");
   const [completedQuery, setCompletedQuery] = useState("");
   const [error, setError] = useState("");
   const [hourlyFeeModalOpen, setHourlyFeeModalOpen] = useState(false);
@@ -63,6 +75,10 @@ function ArcadeReceivables() {
     amount: "",
     payment_method: "cash",
   });
+  const selectedMonth = `${selectedYear}-${selectedMonthNumber}`;
+  const availableYears = [
+    ...new Set([selectedYear, ...months.map((month) => month.slice(0, 4))]),
+  ].sort((first, second) => second.localeCompare(first));
   const queryKey = `${source}:${selectedMonth}:${paymentMethod}:${reportRefreshKey}`;
   const loading = completedQuery !== queryKey;
 
@@ -109,21 +125,6 @@ function ArcadeReceivables() {
     (total, payment) => total + Number(payment.amount || 0),
     0,
   );
-  const cardProcessingCost =
-    source === "sparkles"
-      ? payments.reduce(
-          (total, payment) => total + Number(payment.amount_card || 0) * 0.022,
-          0,
-        )
-      : [
-          ...payments.filter((payment) => payment.payment_method === "card"),
-          ...hourlyFeePayments.filter(
-            (payment) => payment.payment_method === "card",
-          ),
-        ].reduce(
-          (total, payment) => total + Number(payment.amount || 0) * 0.022,
-          0,
-        );
   const totalReceived =
     source === "sparkles"
       ? payments.reduce(
@@ -193,7 +194,9 @@ function ArcadeReceivables() {
     setPaymentLoadingCustomers(true);
     try {
       const response = await api.get("/arcade/customers");
-      setCustomers((response.data.data || []).filter((customer) => customer.is_active));
+      setCustomers(
+        (response.data.data || []).filter((customer) => customer.is_active),
+      );
     } catch (requestError) {
       setPaymentNotice({
         type: "error",
@@ -302,7 +305,8 @@ function ArcadeReceivables() {
         reference: today().slice(0, 7),
         allocations: {},
       });
-      setSelectedMonth(paymentForm.paid_on.slice(0, 7));
+      setSelectedYear(paymentForm.paid_on.slice(0, 4));
+      setSelectedMonthNumber(paymentForm.paid_on.slice(5, 7));
       setPaymentMethod("all");
       setReportRefreshKey((key) => key + 1);
       setPaymentNotice({
@@ -329,9 +333,7 @@ function ArcadeReceivables() {
             {isNnc ? "NNC · ARCADE" : "KIDZERLAND · KL ARCADE"}
           </p>
           <h1>Receivables</h1>
-          <p>
-            Review customer receipts by month and payment method.
-          </p>
+          <p>Review customer receipts by month and payment method.</p>
         </div>
       </header>
 
@@ -360,21 +362,42 @@ function ArcadeReceivables() {
       <section className="arcade-section">
         <div className="arcade-section-heading arcade-received-heading">
           <div>
-            <h2>Payment report</h2>
-            <p>Choose a month and payment method to update the report.</p>
             {source === "arcade" && (
               <button
                 type="button"
                 className="btn btn-primary btn-sm mt-2"
                 onClick={openPaymentModal}
               >
-                Record customer payment
+                Record payment
               </button>
             )}
+            &nbsp;
+            <button
+              type="button"
+              className="btn btn-primary btn-sm mt-2"
+              onClick={() => {
+                setHourlyFeeNotice(null);
+                setHourlyFeeForm({
+                  paid_on: today(),
+                  hours: "",
+                  amount: "",
+                  payment_method: "cash",
+                });
+                setHourlyFeeModalOpen(true);
+              }}
+            >
+              Add hourly fee
+            </button>
           </div>
+        </div>
+        <div className="arcade-section-heading arcade-received-heading">
+          {" "}
           <div className="arcade-report-filters">
             {!isNnc && (
-              <label className="arcade-month-picker" htmlFor="receivables-source">
+              <label
+                className="arcade-month-picker"
+                htmlFor="receivables-source"
+              >
                 Business
                 <select
                   id="receivables-source"
@@ -393,17 +416,26 @@ function ArcadeReceivables() {
               Month
               <select
                 id="payment-month"
-                value={selectedMonth}
-                onChange={(event) => setSelectedMonth(event.target.value)}
+                value={selectedMonthNumber}
+                onChange={(event) => setSelectedMonthNumber(event.target.value)}
               >
-                {!months.includes(selectedMonth) && (
-                  <option value={selectedMonth}>
-                    {formattedMonth(selectedMonth)}
+                {monthOptions.map((month) => (
+                  <option key={month.value} value={month.value}>
+                    {month.label}
                   </option>
-                )}
-                {months.map((month) => (
-                  <option key={month} value={month}>
-                    {formattedMonth(month)}
+                ))}
+              </select>
+            </label>
+            <label className="arcade-month-picker" htmlFor="payment-year">
+              Year
+              <select
+                id="payment-year"
+                value={selectedYear}
+                onChange={(event) => setSelectedYear(event.target.value)}
+              >
+                {availableYears.map((year) => (
+                  <option key={year} value={year}>
+                    {year}
                   </option>
                 ))}
               </select>
@@ -463,205 +495,280 @@ function ArcadeReceivables() {
                     <span>Received records</span>
                     <strong>{arcadePaymentRows.length}</strong>
                   </article>
-                  {!isNnc && (
-                    <article>
-                      <span>Card processing cost (2.2%)</span>
-                      <strong>{currency(cardProcessingCost)}</strong>
-                    </article>
-                  )}
                 </div>
                 <p className="arcade-muted">
                   Actual received includes one-off hourly fees; customer
                   balances include only customer payments.
                 </p>
 
-                <div className="d-flex align-items-center justify-content-between gap-3">
-                  <h3 className="arcade-report-subheading">
-                    List of customers
-                  </h3>
-                  {source === "arcade" && (
-                    <button
-                      type="button"
-                      className="btn btn-outline-primary btn-sm"
-                      onClick={() => {
-                        setHourlyFeeNotice(null);
-                        setHourlyFeeForm({
-                          paid_on: today(),
-                          hours: "",
-                          amount: "",
-                          payment_method: "cash",
-                        });
-                        setHourlyFeeModalOpen(true);
-                      }}
-                    >
-                      Add hourly fee
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-outline-primary btn-sm"
-                    aria-expanded={customerListExpanded}
-                    aria-controls="receivables-customer-list"
-                    onClick={() =>
-                      setCustomerListExpanded((expanded) => !expanded)
+                <div
+                  className="arcade-tabs arcade-receivables-tabs"
+                  role="tablist"
+                  aria-label="Receivables report"
+                  onKeyDown={(event) => {
+                    const tabNames = ["customers", "payments"];
+                    const currentIndex = tabNames.indexOf(activeReportTab);
+                    let nextIndex;
+                    if (event.key === "ArrowRight") {
+                      nextIndex = (currentIndex + 1) % tabNames.length;
+                    } else if (event.key === "ArrowLeft") {
+                      nextIndex =
+                        (currentIndex - 1 + tabNames.length) % tabNames.length;
+                    } else if (event.key === "Home") {
+                      nextIndex = 0;
+                    } else if (event.key === "End") {
+                      nextIndex = tabNames.length - 1;
+                    } else {
+                      return;
                     }
+                    event.preventDefault();
+                    const nextTab = tabNames[nextIndex];
+                    setActiveReportTab(nextTab);
+                    document
+                      .getElementById(`receivables-${nextTab}-tab`)
+                      ?.focus();
+                  }}
+                >
+                  <button
+                    id="receivables-customers-tab"
+                    type="button"
+                    role="tab"
+                    aria-selected={activeReportTab === "customers"}
+                    aria-controls="receivables-customer-list"
+                    tabIndex={activeReportTab === "customers" ? 0 : -1}
+                    className={activeReportTab === "customers" ? "active" : ""}
+                    onClick={() => setActiveReportTab("customers")}
                   >
-                    {customerListExpanded ? "Hide customers" : "Show customers"}
+                    Customer balances
+                    <span className="arcade-tab-count">
+                      {feeComparison.length}
+                    </span>
+                  </button>
+                  <button
+                    id="receivables-payments-tab"
+                    type="button"
+                    role="tab"
+                    aria-selected={activeReportTab === "payments"}
+                    aria-controls="receivables-payment-details"
+                    tabIndex={activeReportTab === "payments" ? 0 : -1}
+                    className={activeReportTab === "payments" ? "active" : ""}
+                    onClick={() => setActiveReportTab("payments")}
+                  >
+                    Payment details
+                    <span className="arcade-tab-count arcade-tab-count-accent">
+                      {arcadePaymentRows.length}
+                    </span>
                   </button>
                 </div>
-                {customerListExpanded && (
-                  <div id="receivables-customer-list">
-                    {feeComparison.length ? (
-                      <div className="table-responsive">
-                        <table className="table arcade-received-table">
-                          <thead>
-                            <tr>
-                              <th>Customer</th>
-                              <th className="text-end">Expected fees</th>
-                              <th className="text-end">Actual received</th>
-                              <th className="text-end">
-                                Outstanding / overpaid
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {feeComparison.map((customer) => {
-                              const difference = Number(
-                                customer.difference || 0,
-                              );
-                              return (
-                                <tr key={customer.customer_id}>
-                                  <td>
-                                    <Link
-                                      to={`/arcade/customers/${customer.customer_id}`}
+
+                <div
+                  className="arcade-receivables-tab-panel"
+                  id={
+                    activeReportTab === "customers"
+                      ? "receivables-customer-list"
+                      : "receivables-payment-details"
+                  }
+                  role="tabpanel"
+                  aria-labelledby={`receivables-${activeReportTab}-tab`}
+                  tabIndex={0}
+                >
+                  {activeReportTab === "customers" ? (
+                    <>
+                      <div className="arcade-receivables-panel-heading">
+                        <div>
+                          <h3 className="arcade-report-subheading">
+                            Customer balances
+                          </h3>
+                          <p>
+                            Compare monthly fees with payments received. Select
+                            a customer name to open their profile.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary btn-sm"
+                          onClick={() => {
+                            setHourlyFeeNotice(null);
+                            setHourlyFeeForm({
+                              paid_on: today(),
+                              hours: "",
+                              amount: "",
+                              payment_method: "cash",
+                            });
+                            setHourlyFeeModalOpen(true);
+                          }}
+                        >
+                          Add hourly fee
+                        </button>
+                      </div>
+                      {feeComparison.length ? (
+                        <div className="table-responsive">
+                          <table className="table arcade-received-table">
+                            <thead>
+                              <tr>
+                                <th>Customer</th>
+                                <th className="text-end">Expected fees</th>
+                                <th className="text-end">Actual received</th>
+                                <th className="text-end">
+                                  Outstanding / overpaid
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {feeComparison.map((customer) => {
+                                const difference = Number(
+                                  customer.difference || 0,
+                                );
+                                return (
+                                  <tr key={customer.customer_id}>
+                                    <td>
+                                      <Link
+                                        className="customer-name"
+                                        to={`/arcade/customers/${customer.customer_id}`}
+                                      >
+                                        {customer.customer_name}
+                                      </Link>
+                                    </td>
+                                    <td className="text-end">
+                                      {currency(customer.expected_fees)}
+                                    </td>
+                                    <td className="text-end">
+                                      {currency(customer.received)}
+                                    </td>
+                                    <td
+                                      className={`text-end ${difference > 0 ? "arcade-comparison-shortfall-text" : "arcade-comparison-covered-text"}`}
                                     >
-                                      {customer.customer_name}
-                                    </Link>
+                                      {difference < 0
+                                        ? `Overpaid ${currency(Math.abs(difference))}`
+                                        : currency(difference)}
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                            <tfoot>
+                              <tr>
+                                <th>Total</th>
+                                <th className="text-end">
+                                  {currency(expectedFees)}
+                                </th>
+                                <th className="text-end">
+                                  {currency(customerPaymentsTotal)}
+                                </th>
+                                <th className="text-end">
+                                  {receivablesGap < 0
+                                    ? `Overpaid ${currency(Math.abs(receivablesGap))}`
+                                    : currency(receivablesGap)}
+                                </th>
+                              </tr>
+                            </tfoot>
+                          </table>
+                        </div>
+                      ) : (
+                        <p className="arcade-muted">
+                          No fees or payments were recorded for{" "}
+                          {formattedMonth(selectedMonth)}.
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <div className="arcade-receivables-panel-heading">
+                        <div>
+                          <h3 className="arcade-report-subheading">
+                            Payment details
+                          </h3>
+                          <p>
+                            Review receipts and the fee items covered by each
+                            payment.
+                          </p>
+                        </div>
+                      </div>
+                      {arcadePaymentRows.length ? (
+                        <div className="table-responsive">
+                          <table className="table arcade-received-table arcade-payment-details-table">
+                            <thead>
+                              <tr>
+                                <th>Customer</th>
+                                <th>Payment date</th>
+                                <th>Method</th>
+                                <th className="text-end">Hours</th>
+                                <th>Fees covered</th>
+                                <th className="text-end">Amount received</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {arcadePaymentRows.map((payment) => (
+                                <tr key={`${payment.recordType}-${payment.id}`}>
+                                  <td title={payment.customer_name}>
+                                    {payment.recordType === "customer" ? (
+                                      <Link
+                                        className="customer-name"
+                                        to={`/arcade/customers/${payment.customer_id}`}
+                                      >
+                                        {payment.customer_name}
+                                      </Link>
+                                    ) : (
+                                      payment.customer_name
+                                    )}
+                                  </td>
+                                  <td>
+                                    {String(payment.paid_on).slice(0, 10)}
+                                  </td>
+                                  <td>
+                                    {paymentMethodLabel(payment.payment_method)}
                                   </td>
                                   <td className="text-end">
-                                    {currency(customer.expected_fees)}
-                                  </td>
-                                  <td className="text-end">
-                                    {currency(customer.received)}
+                                    {payment.recordType === "hourly_fee"
+                                      ? Number(payment.hours).toLocaleString()
+                                      : "—"}
                                   </td>
                                   <td
-                                    className={`text-end ${difference > 0 ? "arcade-comparison-shortfall-text" : "arcade-comparison-covered-text"}`}
+                                    title={
+                                      payment.recordType === "hourly_fee"
+                                        ? "One-off hourly fee"
+                                        : payment.allocations?.length
+                                          ? payment.allocations
+                                              .map(
+                                                (allocation) =>
+                                                  `${allocation.description || "Fee"} (${currency(allocation.allocated_amount)})`,
+                                              )
+                                              .join(", ")
+                                          : "Unallocated payment"
+                                    }
                                   >
-                                    {difference < 0
-                                      ? `Overpaid ${currency(Math.abs(difference))}`
-                                      : currency(difference)}
+                                    {payment.recordType === "hourly_fee"
+                                      ? "One-off hourly fee"
+                                      : payment.allocations?.length
+                                        ? payment.allocations
+                                            .map(
+                                              (allocation) =>
+                                                `${allocation.description || "Fee"} (${currency(allocation.allocated_amount)})`,
+                                            )
+                                            .join(", ")
+                                        : "Unallocated payment"}
+                                  </td>
+                                  <td className="text-end">
+                                    {currency(payment.amount)}
                                   </td>
                                 </tr>
-                              );
-                            })}
-                          </tbody>
-                          <tfoot>
-                            <tr>
-                              <th>Total</th>
-                              <th className="text-end">
-                                {currency(expectedFees)}
-                              </th>
-                              <th className="text-end">
-                                {currency(customerPaymentsTotal)}
-                              </th>
-                              <th className="text-end">
-                                {receivablesGap < 0
-                                  ? `Overpaid ${currency(Math.abs(receivablesGap))}`
-                                  : currency(receivablesGap)}
-                              </th>
-                            </tr>
-                          </tfoot>
-                        </table>
-                      </div>
-                    ) : (
-                      <p className="arcade-muted">
-                        No fees or payments were recorded for{" "}
-                        {formattedMonth(selectedMonth)}.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <h3 className="arcade-report-subheading">Payment details</h3>
-                {arcadePaymentRows.length ? (
-                  <div className="table-responsive">
-                    <table className="table arcade-received-table arcade-payment-details-table">
-                      <thead>
-                        <tr>
-                          <th>Customer</th>
-                          <th>Payment date</th>
-                          <th>Method</th>
-                          <th className="text-end">Hours</th>
-                          <th>Fees covered</th>
-                          <th className="text-end">Amount received</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {arcadePaymentRows.map((payment) => (
-                          <tr key={`${payment.recordType}-${payment.id}`}>
-                            <td title={payment.customer_name}>
-                              {payment.recordType === "customer" ? (
-                                <Link
-                                  to={`/arcade/customers/${payment.customer_id}`}
-                                >
-                                  {payment.customer_name}
-                                </Link>
-                              ) : (
-                                payment.customer_name
-                              )}
-                            </td>
-                            <td>{String(payment.paid_on).slice(0, 10)}</td>
-                            <td>
-                              {paymentMethodLabel(payment.payment_method)}
-                            </td>
-                            <td className="text-end">
-                              {payment.recordType === "hourly_fee"
-                                ? Number(payment.hours).toLocaleString()
-                                : "—"}
-                            </td>
-                            <td
-                              title={
-                                payment.recordType === "hourly_fee"
-                                  ? "One-off hourly fee"
-                                  : payment.allocations?.length
-                                    ? payment.allocations
-                                        .map(
-                                          (allocation) =>
-                                            `${allocation.description || "Fee"} (${currency(allocation.allocated_amount)})`,
-                                        )
-                                        .join(", ")
-                                    : "Unallocated payment"
-                              }
-                            >
-                              {payment.recordType === "hourly_fee"
-                                ? "One-off hourly fee"
-                                : payment.allocations?.length
-                                  ? payment.allocations
-                                      .map(
-                                        (allocation) =>
-                                          `${allocation.description || "Fee"} (${currency(allocation.allocated_amount)})`,
-                                      )
-                                      .join(", ")
-                                  : "Unallocated payment"}
-                            </td>
-                            <td className="text-end">
-                              {currency(payment.amount)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="arcade-muted">
-                    No payments were received for{" "}
-                    {formattedMonth(selectedMonth)}
-                    {paymentMethod !== "all"
-                      ? ` by ${paymentMethodLabel(paymentMethod).toLowerCase()}`
-                      : ""}
-                    .
-                  </p>
-                )}
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      ) : (
+                        <p className="arcade-muted">
+                          No payments were received for{" "}
+                          {formattedMonth(selectedMonth)}
+                          {paymentMethod !== "all"
+                            ? ` by ${paymentMethodLabel(paymentMethod).toLowerCase()}`
+                            : ""}
+                          .
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
               </>
             ) : (
               <>
