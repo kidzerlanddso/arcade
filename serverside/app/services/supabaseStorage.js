@@ -5,6 +5,14 @@ const config = require("../config/supabase.config");
 
 let supabaseClient = null;
 
+function requirePersistentStorageOnVercel() {
+  if (process.env.VERCEL && !config.secretKey) {
+    throw new Error(
+      "Persistent uploads are not configured on Vercel. Set SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY) in the Vercel project environment.",
+    );
+  }
+}
+
 function getSupabaseClient() {
   if (!config.secretKey) {
     throw new Error(
@@ -31,6 +39,7 @@ async function uploadToBucket(bucket, filePath, buffer, contentType) {
     ? Buffer.from(buffer)
     : Buffer.from(buffer || []);
 
+  requirePersistentStorageOnVercel();
   if (!config.secretKey) {
     const uploadDir = path.join(__dirname, "..", "..", "uploads");
     const targetPath = path.join(uploadDir, filePath.replace(/\//g, path.sep));
@@ -65,6 +74,7 @@ const uploadTeacherAvatar = (filePath, buffer, contentType) =>
   uploadToBucket(config.teacherAvatarBucket, filePath, buffer, contentType);
 
 async function uploadInvoice(filePath, buffer) {
+  requirePersistentStorageOnVercel();
   if (!config.secretKey) {
     const uploadDir = path.join(__dirname, "..", "..", "uploads");
     const targetPath = path.join(uploadDir, filePath.replace(/\//g, path.sep));
