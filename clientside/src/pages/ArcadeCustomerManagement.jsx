@@ -29,6 +29,9 @@ const formatReferenceMonth = (value) => {
     : String(value);
 };
 
+const customerAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+const customerPageSize = 12;
+
 function ArcadeCustomerManagement() {
   const isNnc = getCurrentEntity() === "nnc";
   const navigate = useNavigate();
@@ -36,6 +39,8 @@ function ArcadeCustomerManagement() {
   const [customers, setCustomers] = useState([]);
   const [customerSearch, setCustomerSearch] = useState("");
   const [customerStatusFilter, setCustomerStatusFilter] = useState("all");
+  const [customerLetter, setCustomerLetter] = useState("all");
+  const [customerPage, setCustomerPage] = useState(1);
   const [selectedId, setSelectedId] = useState("");
   const [details, setDetails] = useState(null);
   const [error, setError] = useState("");
@@ -276,7 +281,7 @@ function ArcadeCustomerManagement() {
   };
 
   const customerSummary = details?.summary || {};
-  const filteredCustomers = customers.filter((customer) => {
+  const matchingCustomers = customers.filter((customer) => {
     const matchesSearch = customer.name
       .toLowerCase()
       .includes(customerSearch.trim().toLowerCase());
@@ -286,6 +291,33 @@ function ArcadeCustomerManagement() {
       (customerStatusFilter === "inactive" && !customer.is_active);
     return matchesSearch && matchesStatus;
   });
+  const availableCustomerLetters = new Set(
+    matchingCustomers.map((customer) => {
+      const firstCharacter = customer.name.trim().charAt(0).toUpperCase();
+      return /^[A-Z]$/.test(firstCharacter) ? firstCharacter : "#";
+    }),
+  );
+  const filteredCustomers = matchingCustomers
+    .filter((customer) => {
+      if (customerLetter === "all") return true;
+      const firstCharacter = customer.name.trim().charAt(0).toUpperCase();
+      const letter = /^[A-Z]$/.test(firstCharacter) ? firstCharacter : "#";
+      return letter === customerLetter;
+    })
+    .sort((first, second) =>
+      first.name.localeCompare(second.name, undefined, {
+        sensitivity: "base",
+      }),
+    );
+  const customerPageCount = Math.max(
+    1,
+    Math.ceil(filteredCustomers.length / customerPageSize),
+  );
+  const currentCustomerPage = Math.min(customerPage, customerPageCount);
+  const pagedCustomers = filteredCustomers.slice(
+    (currentCustomerPage - 1) * customerPageSize,
+    currentCustomerPage * customerPageSize,
+  );
   const selectedPayments = (details?.payments || []).filter((payment) =>
     selectedPaymentIds.includes(String(payment.id)),
   );
@@ -594,7 +626,10 @@ function ArcadeCustomerManagement() {
               <input
                 type="search"
                 value={customerSearch}
-                onChange={(event) => setCustomerSearch(event.target.value)}
+                onChange={(event) => {
+                  setCustomerSearch(event.target.value);
+                  setCustomerPage(1);
+                }}
                 placeholder="Search by customer name"
               />
             </label>
@@ -615,28 +650,81 @@ function ArcadeCustomerManagement() {
                     customerStatusFilter === filter ? "is-selected" : ""
                   }
                   aria-pressed={customerStatusFilter === filter}
-                  onClick={() => setCustomerStatusFilter(filter)}
+                  onClick={() => {
+                    setCustomerStatusFilter(filter);
+                    setCustomerPage(1);
+                  }}
                 >
                   {label}
                 </button>
               ))}
             </div>
           </div>
+          <div
+            className="arcade-customer-alphabet"
+            role="group"
+            aria-label="Filter customers by first letter"
+          >
+            <button
+              type="button"
+              className={customerLetter === "all" ? "is-selected" : ""}
+              aria-pressed={customerLetter === "all"}
+              onClick={() => {
+                setCustomerLetter("all");
+                setCustomerPage(1);
+              }}
+            >
+              All
+            </button>
+            {customerAlphabet.map((letter) => (
+              <button
+                type="button"
+                key={letter}
+                className={customerLetter === letter ? "is-selected" : ""}
+                aria-pressed={customerLetter === letter}
+                disabled={!availableCustomerLetters.has(letter)}
+                onClick={() => {
+                  setCustomerLetter(letter);
+                  setCustomerPage(1);
+                }}
+              >
+                {letter}
+              </button>
+            ))}
+            {availableCustomerLetters.has("#") && (
+              <button
+                type="button"
+                className={customerLetter === "#" ? "is-selected" : ""}
+                aria-pressed={customerLetter === "#"}
+                onClick={() => {
+                  setCustomerLetter("#");
+                  setCustomerPage(1);
+                }}
+              >
+                #
+              </button>
+            )}
+          </div>
           <div className="arcade-customer-list">
-            {filteredCustomers.map((customer) => (
+            {pagedCustomers.map((customer) => (
               <button
                 type="button"
                 className="arcade-customer-list-item"
                 key={customer.id}
                 onClick={() => navigate(`/arcade/customers/${customer.id}`)}
               >
-                <span className="arcade-customer-list-name">
-                  {customer.name}
+                <span className="arcade-customer-avatar" aria-hidden="true">
+                  {customer.name.trim().charAt(0).toUpperCase() || "#"}
                 </span>
-                <span
-                  className={`arcade-customer-status ${customer.is_active ? "is-active" : "is-inactive"}`}
-                >
-                  {customer.is_active ? "Active" : "Inactive"}
+                <span className="arcade-customer-card-content">
+                  <span className="arcade-customer-list-name">
+                    {customer.name}
+                  </span>
+                  <span
+                    className={`arcade-customer-status ${customer.is_active ? "is-active" : "is-inactive"}`}
+                  >
+                    {customer.is_active ? "Active" : "Inactive"}
+                  </span>
                 </span>
                 <span className="arcade-customer-list-arrow" aria-hidden="true">
                   →
@@ -649,6 +737,35 @@ function ArcadeCustomerManagement() {
               </p>
             )}
           </div>
+          {filteredCustomers.length > customerPageSize && (
+            <nav className="arcade-customer-pagination" aria-label="Customer pages">
+              <button
+                type="button"
+                className="btn btn-outline-primary btn-sm"
+                disabled={currentCustomerPage === 1}
+                onClick={() =>
+                  setCustomerPage((page) => Math.max(1, page - 1))
+                }
+              >
+                Previous
+              </button>
+              <span aria-live="polite">
+                Page {currentCustomerPage} of {customerPageCount}
+              </span>
+              <button
+                type="button"
+                className="btn btn-outline-primary btn-sm"
+                disabled={currentCustomerPage === customerPageCount}
+                onClick={() =>
+                  setCustomerPage((page) =>
+                    Math.min(customerPageCount, page + 1),
+                  )
+                }
+              >
+                Next
+              </button>
+            </nav>
+          )}
         </section>
       )}
 

@@ -13,6 +13,12 @@ const currency = (value) =>
     currency: "AED",
   });
 
+const formatMonth = (month) =>
+  new Date(`${month}-01T00:00:00`).toLocaleDateString(undefined, {
+    month: "long",
+    year: "numeric",
+  });
+
 const emptyForm = () => ({
   payment_date: today(),
   amount_cash: "",
@@ -27,6 +33,8 @@ function ArcadeSparkles() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [historyMonth, setHistoryMonth] = useState("all");
+  const [historyPage, setHistoryPage] = useState(1);
 
   const loadPayments = useCallback(async () => {
     const response = await api.get("/arcade/sparkles/daily-payments");
@@ -79,6 +87,8 @@ function ArcadeSparkles() {
         await api.post("/arcade/sparkles/daily-payments", request);
       }
       await loadPayments();
+      setHistoryMonth(request.payment_date.slice(0, 7));
+      setHistoryPage(1);
       setForm(emptyForm());
       setEditingId(null);
       setNotice(editingId ? "Daily payment updated." : "Daily payment recorded.");
@@ -134,6 +144,33 @@ function ArcadeSparkles() {
     setForm(emptyForm());
     setError("");
   };
+
+  const availableHistoryMonths = [
+    ...new Set(
+      payments.map((payment) => String(payment.payment_date).slice(0, 7)),
+    ),
+  ].sort((first, second) => second.localeCompare(first));
+  const filteredHistoryPayments = payments
+    .filter(
+      (payment) =>
+        historyMonth === "all" ||
+        String(payment.payment_date).slice(0, 7) === historyMonth,
+    )
+    .sort(
+      (first, second) =>
+        String(second.payment_date).localeCompare(String(first.payment_date)) ||
+        Number(second.id) - Number(first.id),
+    );
+  const historyPageSize = 10;
+  const historyPageCount = Math.max(
+    1,
+    Math.ceil(filteredHistoryPayments.length / historyPageSize),
+  );
+  const currentHistoryPage = Math.min(historyPage, historyPageCount);
+  const visibleHistoryPayments = filteredHistoryPayments.slice(
+    (currentHistoryPage - 1) * historyPageSize,
+    currentHistoryPage * historyPageSize,
+  );
 
   return (
     <main className="arcade-management arcade-sparkles page-container">
@@ -225,61 +262,127 @@ function ArcadeSparkles() {
         <div className="arcade-section-heading">
           <div>
             <h2>Payment history</h2>
-            <p>{payments.length} daily record{payments.length === 1 ? "" : "s"}</p>
+            <p>
+              {filteredHistoryPayments.length} daily record
+              {filteredHistoryPayments.length === 1 ? "" : "s"}
+              {historyMonth !== "all" ? ` · ${formatMonth(historyMonth)}` : ""}
+            </p>
           </div>
+          <label className="arcade-month-picker" htmlFor="sparkles-history-month">
+            Filter by month
+            <select
+              id="sparkles-history-month"
+              value={historyMonth}
+              onChange={(event) => {
+                setHistoryMonth(event.target.value);
+                setHistoryPage(1);
+              }}
+            >
+              <option value="all">All months</option>
+              {availableHistoryMonths.map((month) => (
+                <option key={month} value={month}>
+                  {formatMonth(month)}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         {loading ? (
           <p className="arcade-muted" role="status">
             Loading Saloon payments…
           </p>
-        ) : payments.length ? (
-          <div className="table-responsive">
-            <table className="table arcade-sparkles-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th className="text-end">Cash</th>
-                  <th className="text-end">Card</th>
-                  <th className="text-end">Total</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {payments.map((payment) => (
-                  <tr key={payment.id}>
-                    <td>{String(payment.payment_date).slice(0, 10)}</td>
-                    <td className="text-end">{currency(payment.amount_cash)}</td>
-                    <td className="text-end">{currency(payment.amount_card)}</td>
-                    <td className="text-end">
-                      {currency(
-                        Number(payment.amount_cash) + Number(payment.amount_card),
-                      )}
-                    </td>
-                    <td>
-                      <div className="arcade-record-actions">
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-primary"
-                          onClick={() => editPayment(payment)}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-outline-danger"
-                          onClick={() => deletePayment(payment)}
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </td>
+        ) : filteredHistoryPayments.length ? (
+          <>
+            <div className="table-responsive">
+              <table className="table arcade-sparkles-table">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th className="text-end">Cash</th>
+                    <th className="text-end">Card</th>
+                    <th className="text-end">Total</th>
+                    <th>Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {visibleHistoryPayments.map((payment) => (
+                    <tr key={payment.id}>
+                      <td>{String(payment.payment_date).slice(0, 10)}</td>
+                      <td className="text-end">{currency(payment.amount_cash)}</td>
+                      <td className="text-end">{currency(payment.amount_card)}</td>
+                      <td className="text-end">
+                        {currency(
+                          Number(payment.amount_cash) + Number(payment.amount_card),
+                        )}
+                      </td>
+                      <td>
+                        <div className="arcade-record-actions">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-primary"
+                            onClick={() => editPayment(payment)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-outline-danger"
+                            onClick={() => deletePayment(payment)}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {filteredHistoryPayments.length > historyPageSize && (
+              <nav
+                className="arcade-customer-pagination"
+                aria-label="Payment history pages"
+              >
+                <button
+                  type="button"
+                  className="btn btn-outline-primary btn-sm"
+                  disabled={currentHistoryPage === 1}
+                  onClick={() =>
+                    setHistoryPage((page) => Math.max(1, page - 1))
+                  }
+                >
+                  Previous
+                </button>
+                <span aria-live="polite">
+                  Showing {(currentHistoryPage - 1) * historyPageSize + 1}–
+                  {Math.min(
+                    currentHistoryPage * historyPageSize,
+                    filteredHistoryPayments.length,
+                  )}{" "}
+                  of {filteredHistoryPayments.length} · Page{" "}
+                  {currentHistoryPage} of {historyPageCount}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-outline-primary btn-sm"
+                  disabled={currentHistoryPage === historyPageCount}
+                  onClick={() =>
+                    setHistoryPage((page) =>
+                      Math.min(historyPageCount, page + 1),
+                    )
+                  }
+                >
+                  Next
+                </button>
+              </nav>
+            )}
+          </>
         ) : (
-          <p className="arcade-muted">No Saloon daily payments recorded.</p>
+          <p className="arcade-muted">
+            {historyMonth === "all"
+              ? "No Saloon daily payments recorded."
+              : `No Saloon daily payments recorded for ${formatMonth(historyMonth)}.`}
+          </p>
         )}
       </section>
     </main>
