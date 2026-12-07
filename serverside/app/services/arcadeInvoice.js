@@ -22,11 +22,21 @@ const formatMonth = (value) => {
 const formatCurrency = (value) =>
   `${Number(value || 0).toFixed(2)} AED`;
 
+const getNncLogoUrl = () => {
+  const frontendUrl = String(
+    process.env.FRONTEND_URL || "https://kl-arcade.vercel.app",
+  ).replace(/\/+$/, "");
+  return `${frontendUrl}/nnc_logo.png`;
+};
+
 const buildInvoiceHtml = ({
   customerName,
   payment,
   allocations,
   entityName = "KIDZERLAND FZE",
+  entityAddress = "F20 IT Plaza - Dubai Silicon Oasis, Dubai",
+  entityLogoUrl = "",
+  isNnc = false,
 }) => {
   const allocatedTotal = allocations.reduce(
     (total, allocation) => total + Number(allocation.allocated_amount || 0),
@@ -62,6 +72,7 @@ const buildInvoiceHtml = ({
     : payment.payment_method === "card"
       ? "Card"
       : "Cash";
+  const logoUrl = isNnc ? entityLogoUrl || getNncLogoUrl() : "";
 
   return `<!doctype html>
 <html lang="en">
@@ -72,6 +83,7 @@ const buildInvoiceHtml = ({
   <style>
     body { font: 15px Arial, sans-serif; color: #222; margin: 40px auto; max-width: 800px; padding: 0 24px; }
     header { display: flex; justify-content: space-between; gap: 24px; border-bottom: 2px solid #222; padding-bottom: 20px; }
+    .entity-logo { display: block; max-width: 180px; max-height: 80px; object-fit: contain; margin-bottom: 12px; }
     h1 { margin: 0 0 12px; font-size: 24px; } p { line-height: 1.5; }
     table { border-collapse: collapse; margin-top: 28px; width: 100%; }
     th, td { border-bottom: 1px solid #ddd; padding: 12px 8px; text-align: left; }
@@ -83,8 +95,9 @@ const buildInvoiceHtml = ({
 <body>
   <header>
     <div>
+      ${logoUrl ? `<img class="entity-logo" src="${escapeHtml(logoUrl)}" alt="${escapeHtml(entityName)} logo">` : ""}
       <strong>${escapeHtml(entityName)}</strong>
-      <p>F20 IT Plaza - Dubai Silicon Oasis<br>Dubai</p>
+      <p>${escapeHtml(entityAddress)}</p>
       <p>Payment record for ${escapeHtml(customerName)}</p>
     </div>
     <div>

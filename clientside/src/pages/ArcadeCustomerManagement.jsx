@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api, { getCurrentEntity } from "../api/axios";
 import kl_logo from "../assets/logo.png";
+import nnc_logo from "../assets/nnc_logo.png";
 import editIcon from "../assets/edit.png";
 import deleteIcon from "../assets/bin.png";
 
@@ -21,10 +22,10 @@ const formatReferenceMonth = (value) => {
   if (!match) return String(value || "");
   const month = Number(match[2]);
   return month >= 1 && month <= 12
-    ? `${new Date(Date.UTC(Number(match[1]), month - 1)).toLocaleString(
-        "en",
-        { month: "short", timeZone: "UTC" },
-      )}${match[1].slice(-2)}`
+    ? `${new Date(Date.UTC(Number(match[1]), month - 1)).toLocaleString("en", {
+        month: "short",
+        timeZone: "UTC",
+      })}${match[1].slice(-2)}`
     : String(value);
 };
 
@@ -610,7 +611,9 @@ function ArcadeCustomerManagement() {
                 <button
                   type="button"
                   key={filter}
-                  className={customerStatusFilter === filter ? "is-selected" : ""}
+                  className={
+                    customerStatusFilter === filter ? "is-selected" : ""
+                  }
                   aria-pressed={customerStatusFilter === filter}
                   onClick={() => setCustomerStatusFilter(filter)}
                 >
@@ -1221,14 +1224,33 @@ function ArcadeCustomerManagement() {
           <article className="arcade-invoice-sheet">
             <header className="arcade-invoice-header">
               <div>
-                <p className="arcade-logo" aria-label="Kidzerland logo">
-                  <img src={kl_logo} />
+                <p
+                  className="arcade-logo"
+                  aria-label={isNnc ? "NNC logo" : "Kidzerland logo"}
+                >
+                  <img
+                    src={isNnc ? nnc_logo : kl_logo}
+                    alt={isNnc ? "Naughties & Cuties" : "Kidzerland"}
+                  />
                 </p>
 
                 <p>
-                  KIDZERLAND FZE,
-                  <br /> F20 IT Plaza - Dubai Silicon Oasis,
-                  <br /> Dubai.
+                  {isNnc ? (
+                    "Naughties & Cuties"
+                  ) : (
+                    <>
+                      KIDZERLAND FZE,
+                      <br /> F20 IT Plaza - Dubai Silicon Oasis,
+                      <br /> Dubai.
+                    </>
+                  )}
+                  {isNnc && <br />}
+                  {isNnc && (
+                    <>
+                      Shop# 16, S-02, <br /> Spain Cluster, <br />
+                      International City, Dubai
+                    </>
+                  )}
                   <br />
                 </p>
                 <p>
@@ -1304,34 +1326,47 @@ function ArcadeCustomerManagement() {
                       });
                     }
 
-                    return rows.map(({ key, payment: rowPayment, description, month, amount }) => (
-                      <tr key={key}>
-                        <td>
-                          {new Date(
-                            `${String(rowPayment.paid_on).slice(0, 10)}T00:00:00`,
-                          ).toLocaleDateString()}
-                        </td>
-                        <td>
-                          {rowPayment.payment_method === "bank_transfer"
-                            ? "Bank transfer"
-                            : rowPayment.payment_method === "card"
-                              ? "Card"
-                              : "Cash"}
-                        </td>
-                        <td>{description}</td>
-                        <td>
-                          {month && (
-                            <small className="arcade-invoice-subline">
-                              {formatReferenceMonth(month)}
-                            </small>
-                          )}
-                        </td>
-                        <td className="arcade-invoice-amount">
-                          {currency(amount)}
-                        </td>
-                      </tr>
-                    ));
+                    return rows.map(
+                      ({
+                        key,
+                        payment: rowPayment,
+                        description,
+                        month,
+                        amount,
+                      }) => (
+                        <tr key={key}>
+                          <td>
+                            {new Date(
+                              `${String(rowPayment.paid_on).slice(0, 10)}T00:00:00`,
+                            ).toLocaleDateString()}
+                          </td>
+                          <td>
+                            {rowPayment.payment_method === "bank_transfer"
+                              ? "Bank transfer"
+                              : rowPayment.payment_method === "card"
+                                ? "Card"
+                                : "Cash"}
+                          </td>
+                          <td>{description}</td>
+                          <td>
+                            {month && (
+                              <small className="arcade-invoice-subline">
+                                {formatReferenceMonth(month)}
+                              </small>
+                            )}
+                          </td>
+                          <td className="arcade-invoice-amount">
+                            {currency(amount)}
+                          </td>
+                        </tr>
+                      ),
+                    );
                   })}
+                </tbody>
+                <tbody aria-hidden="true">
+                  <tr className="arcade-invoice-total-spacer">
+                    <td colSpan="5" />
+                  </tr>
                 </tbody>
                 <tfoot>
                   <tr>

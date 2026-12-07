@@ -59,7 +59,9 @@ exports.getCustomers = async (req, res) => {
 
     res.status(200).json({ data: result.rows });
   } catch (error) {
-    res.status(500).json({ message: error.message || "Unable to load customers." });
+    res
+      .status(500)
+      .json({ message: error.message || "Unable to load customers." });
   }
 };
 
@@ -68,7 +70,9 @@ exports.getCustomerById = async (req, res) => {
     const customerId = Number(req.params.id);
 
     if (!Number.isInteger(customerId) || customerId <= 0) {
-      return res.status(400).json({ message: "A valid customer ID is required." });
+      return res
+        .status(400)
+        .json({ message: "A valid customer ID is required." });
     }
 
     const customerResult = await db.query(
@@ -133,7 +137,9 @@ exports.getCustomerById = async (req, res) => {
       summary,
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to load customer details." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to load customer details." });
   }
 };
 
@@ -154,9 +160,16 @@ exports.createCustomer = async (req, res) => {
       [name, req.body?.notes || null, req.body?.is_active ?? true],
     );
 
-    return res.status(201).json({ message: "Customer created successfully.", customer: result.rows[0] });
+    return res
+      .status(201)
+      .json({
+        message: "Customer created successfully.",
+        customer: result.rows[0],
+      });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to create customer." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to create customer." });
   }
 };
 
@@ -165,7 +178,9 @@ exports.updateCustomer = async (req, res) => {
     const customerId = Number(req.params.id);
 
     if (!Number.isInteger(customerId) || customerId <= 0) {
-      return res.status(400).json({ message: "A valid customer ID is required." });
+      return res
+        .status(400)
+        .json({ message: "A valid customer ID is required." });
     }
 
     const name = String(req.body?.name || "").trim();
@@ -190,9 +205,16 @@ exports.updateCustomer = async (req, res) => {
       return res.status(404).json({ message: "Customer not found." });
     }
 
-    return res.status(200).json({ message: "Customer updated successfully.", customer: result.rows[0] });
+    return res
+      .status(200)
+      .json({
+        message: "Customer updated successfully.",
+        customer: result.rows[0],
+      });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to update customer." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to update customer." });
   }
 };
 
@@ -201,7 +223,9 @@ exports.deleteCustomer = async (req, res) => {
     const customerId = Number(req.params.id);
 
     if (!Number.isInteger(customerId) || customerId <= 0) {
-      return res.status(400).json({ message: "A valid customer ID is required." });
+      return res
+        .status(400)
+        .json({ message: "A valid customer ID is required." });
     }
 
     const result = await db.query(
@@ -218,7 +242,9 @@ exports.deleteCustomer = async (req, res) => {
 
     return res.status(200).json({ message: "Customer archived successfully." });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to delete customer." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to delete customer." });
   }
 };
 
@@ -228,7 +254,9 @@ exports.createContact = async (req, res) => {
     const contactName = String(req.body?.contact_name || "").trim();
 
     if (!Number.isInteger(customerId) || customerId <= 0) {
-      return res.status(400).json({ message: "A valid customer ID is required." });
+      return res
+        .status(400)
+        .json({ message: "A valid customer ID is required." });
     }
 
     if (!contactName) {
@@ -236,7 +264,9 @@ exports.createContact = async (req, res) => {
     }
 
     if (!req.body?.phone && !req.body?.email) {
-      return res.status(400).json({ message: "At least one of phone or email is required." });
+      return res
+        .status(400)
+        .json({ message: "At least one of phone or email is required." });
     }
 
     const customer = await db.query(
@@ -263,9 +293,16 @@ exports.createContact = async (req, res) => {
       ],
     );
 
-    return res.status(201).json({ message: "Contact added successfully.", contact: result.rows[0] });
+    return res
+      .status(201)
+      .json({
+        message: "Contact added successfully.",
+        contact: result.rows[0],
+      });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to add contact." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to add contact." });
   }
 };
 
@@ -275,7 +312,8 @@ exports.updateContact = async (req, res) => {
   const phone = String(req.body?.phone || "").trim() || null;
   const email = String(req.body?.email || "").trim() || null;
   const contactRole = String(req.body?.contact_role || "").trim() || null;
-  const isPrimary = req.body?.is_primary === true || req.body?.is_primary === "true";
+  const isPrimary =
+    req.body?.is_primary === true || req.body?.is_primary === "true";
 
   if (!Number.isInteger(contactId) || contactId <= 0) {
     return res.status(400).json({ message: "A valid contact ID is required." });
@@ -284,7 +322,9 @@ exports.updateContact = async (req, res) => {
     return res.status(400).json({ message: "Contact name is required." });
   }
   if (!phone && !email) {
-    return res.status(400).json({ message: "At least one of phone or email is required." });
+    return res
+      .status(400)
+      .json({ message: "At least one of phone or email is required." });
   }
 
   let client;
@@ -321,7 +361,12 @@ exports.updateContact = async (req, res) => {
       [contactId, contactName, phone, email, contactRole, isPrimary],
     );
     await client.query("COMMIT");
-    return res.status(200).json({ message: "Contact updated successfully.", contact: result.rows[0] });
+    return res
+      .status(200)
+      .json({
+        message: "Contact updated successfully.",
+        contact: result.rows[0],
+      });
   } catch (error) {
     if (client) {
       try {
@@ -331,9 +376,13 @@ exports.updateContact = async (req, res) => {
       }
     }
     if (error.code === "23505") {
-      return res.status(409).json({ message: "This customer already has a primary contact." });
+      return res
+        .status(409)
+        .json({ message: "This customer already has a primary contact." });
     }
-    return res.status(500).json({ message: error.message || "Unable to update contact." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to update contact." });
   } finally {
     client?.release();
   }
@@ -357,7 +406,9 @@ exports.deleteContact = async (req, res) => {
     }
     return res.status(200).json({ message: "Contact deleted successfully." });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to delete contact." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to delete contact." });
   }
 };
 
@@ -365,16 +416,19 @@ exports.createFee = async (req, res) => {
   try {
     const customerId = Number(req.body?.customer_id);
     const amount = Number(req.body?.amount);
-    const description = String(req.body?.description || "").trim() || "Monthly fee";
+    const description =
+      String(req.body?.description || "").trim() || "Monthly fee";
 
     if (!Number.isInteger(customerId) || customerId <= 0) {
-      return res.status(400).json({ message: "A valid customer ID is required." });
+      return res
+        .status(400)
+        .json({ message: "A valid customer ID is required." });
     }
 
-    
-
     if (!Number.isFinite(amount) || amount <= 0) {
-      return res.status(400).json({ message: "Fee amount must be greater than zero." });
+      return res
+        .status(400)
+        .json({ message: "Fee amount must be greater than zero." });
     }
 
     const customerExists = await db.query(
@@ -400,9 +454,13 @@ exports.createFee = async (req, res) => {
       ],
     );
 
-    return res.status(201).json({ message: "Fee created successfully.", fee: result.rows[0] });
+    return res
+      .status(201)
+      .json({ message: "Fee created successfully.", fee: result.rows[0] });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to create fee." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to create fee." });
   }
 };
 
@@ -459,10 +517,15 @@ exports.generateMonthlyFees = async (req, res) => {
       try {
         await client.query("ROLLBACK");
       } catch (rollbackError) {
-        console.error("Unable to roll back monthly fee generation:", rollbackError);
+        console.error(
+          "Unable to roll back monthly fee generation:",
+          rollbackError,
+        );
       }
     }
-    return res.status(500).json({ message: error.message || "Unable to generate monthly fees." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to generate monthly fees." });
   } finally {
     client?.release();
   }
@@ -470,14 +533,17 @@ exports.generateMonthlyFees = async (req, res) => {
 
 exports.updateFee = async (req, res) => {
   const feeId = Number(req.params.id);
-  const description = String(req.body?.description || "").trim() || "Monthly fee";
+  const description =
+    String(req.body?.description || "").trim() || "Monthly fee";
   const amount = Number(req.body?.amount);
 
   if (!Number.isInteger(feeId) || feeId <= 0) {
     return res.status(400).json({ message: "A valid fee ID is required." });
   }
   if (!Number.isFinite(amount) || amount <= 0) {
-    return res.status(400).json({ message: "Fee amount must be greater than zero." });
+    return res
+      .status(400)
+      .json({ message: "Fee amount must be greater than zero." });
   }
 
   try {
@@ -486,14 +552,24 @@ exports.updateFee = async (req, res) => {
        SET description = $2, amount = $3, issued_on = $4, notes = $5
        WHERE id = $1
        RETURNING *`,
-      [feeId, description, amount, req.body?.issued_on || firstDayOfCurrentMonth(), req.body?.notes || null],
+      [
+        feeId,
+        description,
+        amount,
+        req.body?.issued_on || firstDayOfCurrentMonth(),
+        req.body?.notes || null,
+      ],
     );
     if (result.rowCount === 0) {
       return res.status(404).json({ message: "Fee not found." });
     }
-    return res.status(200).json({ message: "Fee updated successfully.", fee: result.rows[0] });
+    return res
+      .status(200)
+      .json({ message: "Fee updated successfully.", fee: result.rows[0] });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to update fee." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to update fee." });
   }
 };
 
@@ -517,9 +593,15 @@ exports.deleteFee = async (req, res) => {
     return res.status(200).json({ message: "Fee deleted successfully." });
   } catch (error) {
     if (error.code === "23503") {
-      return res.status(409).json({ message: "This fee has payment allocations and cannot be deleted." });
+      return res
+        .status(409)
+        .json({
+          message: "This fee has payment allocations and cannot be deleted.",
+        });
     }
-    return res.status(500).json({ message: error.message || "Unable to delete fee." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to delete fee." });
   }
 };
 
@@ -531,18 +613,28 @@ exports.createPayment = async (req, res) => {
     const paymentMethod = String(req.body?.payment_method || "").trim();
 
     if (!Number.isInteger(customerId) || customerId <= 0) {
-      return res.status(400).json({ message: "A valid customer ID is required." });
+      return res
+        .status(400)
+        .json({ message: "A valid customer ID is required." });
     }
 
     if (!allowedPaymentMethods(req.entity).includes(paymentMethod)) {
-      return res.status(400).json({ message: `Payment method must be one of: ${allowedPaymentMethods(req.entity).join(", ")}.` });
+      return res
+        .status(400)
+        .json({
+          message: `Payment method must be one of: ${allowedPaymentMethods(req.entity).join(", ")}.`,
+        });
     }
 
     if (!Number.isFinite(amount) || amount <= 0) {
-      return res.status(400).json({ message: "Payment amount must be greater than zero." });
+      return res
+        .status(400)
+        .json({ message: "Payment amount must be greater than zero." });
     }
 
-    const allocations = Array.isArray(req.body?.allocations) ? req.body.allocations : [];
+    const allocations = Array.isArray(req.body?.allocations)
+      ? req.body.allocations
+      : [];
     let totalAllocated = 0;
     const validatedAllocations = [];
 
@@ -571,7 +663,9 @@ exports.createPayment = async (req, res) => {
         }
 
         if (!Number.isFinite(feeAmount) || feeAmount <= 0) {
-          const error = new Error("Each allocation requires a positive allocated_amount.");
+          const error = new Error(
+            "Each allocation requires a positive allocated_amount.",
+          );
           error.statusCode = 400;
           throw error;
         }
@@ -592,7 +686,9 @@ exports.createPayment = async (req, res) => {
 
         // PostgreSQL returns BIGINT values as strings; normalize before comparing.
         if (Number(feeCheck.rows[0].customer_id) !== customerId) {
-          const error = new Error(`Fee ${feeId} does not belong to this customer.`);
+          const error = new Error(
+            `Fee ${feeId} does not belong to this customer.`,
+          );
           error.statusCode = 400;
           throw error;
         }
@@ -607,7 +703,9 @@ exports.createPayment = async (req, res) => {
       }
 
       if (totalAllocated > amount) {
-        const error = new Error("Total allocated amount cannot exceed the payment amount.");
+        const error = new Error(
+          "Total allocated amount cannot exceed the payment amount.",
+        );
         error.statusCode = 400;
         throw error;
       }
@@ -619,7 +717,13 @@ exports.createPayment = async (req, res) => {
         VALUES ($1, $2, $3, $4, $5)
         RETURNING *
       `,
-      [customerId, amount, paymentMethod, req.body?.paid_on || new Date().toISOString().slice(0, 10), req.body?.reference || null],
+      [
+        customerId,
+        amount,
+        paymentMethod,
+        req.body?.paid_on || new Date().toISOString().slice(0, 10),
+        req.body?.reference || null,
+      ],
     );
     const invoiceNumber = `${req.entity === "nnc" ? "NNC" : "AR"}-${customerId}-${paymentResult.rows[0].id}`;
     const payment = { ...paymentResult.rows[0], invoice_number: invoiceNumber };
@@ -635,6 +739,11 @@ exports.createPayment = async (req, res) => {
         payment,
         allocations: invoiceAllocations,
         entityName: req.entity === "nnc" ? "NNC" : "KIDZERLAND FZE",
+        entityAddress:
+          req.entity === "nnc"
+            ? "Shop# 16, S-02, Spain Cluster, International City, Dubai"
+            : "F20 IT Plaza - Dubai Silicon Oasis, Dubai",
+        isNnc: req.entity === "nnc",
       }),
     );
     await client.query(
@@ -650,7 +759,12 @@ exports.createPayment = async (req, res) => {
           INSERT INTO arcade_payment_allocations (payment_id, fee_id, customer_id, allocated_amount)
           VALUES ($1, $2, $3, $4)
         `,
-        [paymentResult.rows[0].id, allocation.feeId, customerId, allocation.feeAmount],
+        [
+          paymentResult.rows[0].id,
+          allocation.feeId,
+          customerId,
+          allocation.feeAmount,
+        ],
       );
     }
 
@@ -665,7 +779,9 @@ exports.createPayment = async (req, res) => {
     if (client) {
       await client.query("ROLLBACK").catch(() => {});
     }
-    return res.status(error.statusCode || 500).json({ message: error.message || "Unable to create payment." });
+    return res
+      .status(error.statusCode || 500)
+      .json({ message: error.message || "Unable to create payment." });
   } finally {
     client?.release();
   }
@@ -680,10 +796,16 @@ exports.updatePayment = async (req, res) => {
     return res.status(400).json({ message: "A valid payment ID is required." });
   }
   if (!Number.isFinite(amount) || amount <= 0) {
-    return res.status(400).json({ message: "Payment amount must be greater than zero." });
+    return res
+      .status(400)
+      .json({ message: "Payment amount must be greater than zero." });
   }
   if (!allowedPaymentMethods(req.entity).includes(paymentMethod)) {
-    return res.status(400).json({ message: `Payment method must be one of: ${allowedPaymentMethods(req.entity).join(", ")}.` });
+    return res
+      .status(400)
+      .json({
+        message: `Payment method must be one of: ${allowedPaymentMethods(req.entity).join(", ")}.`,
+      });
   }
 
   try {
@@ -702,15 +824,24 @@ exports.updatePayment = async (req, res) => {
       throw error;
     }
     const customerId = Number(existing.rows[0].customer_id);
-    const allocations = Array.isArray(req.body?.allocations) ? req.body.allocations : [];
+    const allocations = Array.isArray(req.body?.allocations)
+      ? req.body.allocations
+      : [];
     const validatedAllocations = [];
     let totalAllocated = 0;
 
     for (const allocation of allocations) {
       const feeId = Number(allocation?.fee_id);
       const allocatedAmount = Number(allocation?.allocated_amount);
-      if (!Number.isInteger(feeId) || feeId <= 0 || !Number.isFinite(allocatedAmount) || allocatedAmount <= 0) {
-        const error = new Error("Each allocation requires a valid fee and positive amount.");
+      if (
+        !Number.isInteger(feeId) ||
+        feeId <= 0 ||
+        !Number.isFinite(allocatedAmount) ||
+        allocatedAmount <= 0
+      ) {
+        const error = new Error(
+          "Each allocation requires a valid fee and positive amount.",
+        );
         error.statusCode = 400;
         throw error;
       }
@@ -720,8 +851,13 @@ exports.updatePayment = async (req, res) => {
          WHERE f.id = $1`,
         [feeId],
       );
-      if (fee.rowCount === 0 || Number(fee.rows[0].customer_id) !== customerId) {
-        const error = new Error(`Fee ${feeId} does not belong to this customer.`);
+      if (
+        fee.rowCount === 0 ||
+        Number(fee.rows[0].customer_id) !== customerId
+      ) {
+        const error = new Error(
+          `Fee ${feeId} does not belong to this customer.`,
+        );
         error.statusCode = 400;
         throw error;
       }
@@ -729,7 +865,9 @@ exports.updatePayment = async (req, res) => {
       validatedAllocations.push({ feeId, allocatedAmount });
     }
     if (totalAllocated > amount) {
-      const error = new Error("Total allocated amount cannot exceed the payment amount.");
+      const error = new Error(
+        "Total allocated amount cannot exceed the payment amount.",
+      );
       error.statusCode = 400;
       throw error;
     }
@@ -742,9 +880,18 @@ exports.updatePayment = async (req, res) => {
        SET amount = $2, payment_method = $3, paid_on = $4, reference = $5, notes = NULL
        WHERE id = $1
        RETURNING *`,
-      [paymentId, amount, paymentMethod, req.body?.paid_on || existing.rows[0].paid_on, req.body?.reference || null],
+      [
+        paymentId,
+        amount,
+        paymentMethod,
+        req.body?.paid_on || existing.rows[0].paid_on,
+        req.body?.reference || null,
+      ],
     );
-    await client.query("DELETE FROM arcade_payment_allocations WHERE payment_id = $1", [paymentId]);
+    await client.query(
+      "DELETE FROM arcade_payment_allocations WHERE payment_id = $1",
+      [paymentId],
+    );
     for (const allocation of validatedAllocations) {
       await client.query(
         `INSERT INTO arcade_payment_allocations (payment_id, fee_id, customer_id, allocated_amount)
@@ -767,6 +914,11 @@ exports.updatePayment = async (req, res) => {
         payment,
         allocations: invoiceAllocationResult.rows,
         entityName: req.entity === "nnc" ? "NNC" : "KIDZERLAND FZE",
+        entityAddress:
+          req.entity === "nnc"
+            ? "Shop# 16, S-02, International City"
+            : "F20 IT Plaza - Dubai Silicon Oasis, Dubai",
+        isNnc: req.entity === "nnc",
       }),
     );
     await client.query(
@@ -776,10 +928,18 @@ exports.updatePayment = async (req, res) => {
       [paymentId, invoiceNumber, invoicePath],
     );
     await client.query("COMMIT");
-    return res.status(200).json({ message: "Payment updated successfully.", payment: { ...payment, invoice_path: invoicePath }, allocations: validatedAllocations });
+    return res
+      .status(200)
+      .json({
+        message: "Payment updated successfully.",
+        payment: { ...payment, invoice_path: invoicePath },
+        allocations: validatedAllocations,
+      });
   } catch (error) {
     if (client) await client.query("ROLLBACK").catch(() => {});
-    return res.status(error.statusCode || 500).json({ message: error.message || "Unable to update payment." });
+    return res
+      .status(error.statusCode || 500)
+      .json({ message: error.message || "Unable to update payment." });
   } finally {
     client?.release();
   }
@@ -803,14 +963,18 @@ exports.deletePayment = async (req, res) => {
     }
     return res.status(200).json({ message: "Payment deleted successfully." });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to delete payment." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to delete payment." });
   }
 };
 
 const isValidPaymentDate = (value) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ""))) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  return (
+    Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
+  );
 };
 
 const validateSparklesPayment = (body) => {
@@ -827,7 +991,10 @@ const validateSparklesPayment = (body) => {
     amountCard < 0 ||
     amountCash + amountCard <= 0
   ) {
-    return { error: "Enter a positive cash or card amount; neither amount can be negative." };
+    return {
+      error:
+        "Enter a positive cash or card amount; neither amount can be negative.",
+    };
   }
   return { paymentDate, amountCash, amountCard };
 };
@@ -842,10 +1009,16 @@ exports.createHourlyFeePayment = async (req, res) => {
     return res.status(400).json({ message: "Enter a valid payment date." });
   }
   if (!allowedPaymentMethods(req.entity).includes(paymentMethod)) {
-    return res.status(400).json({ message: `Choose one of: ${allowedPaymentMethods(req.entity).join(", ")}.` });
+    return res
+      .status(400)
+      .json({
+        message: `Choose one of: ${allowedPaymentMethods(req.entity).join(", ")}.`,
+      });
   }
   if (!Number.isInteger(hours) || hours <= 0 || hours > 10000) {
-    return res.status(400).json({ message: "Hours must be a whole number greater than zero." });
+    return res
+      .status(400)
+      .json({ message: "Hours must be a whole number greater than zero." });
   }
   if (!Number.isFinite(amount) || amount <= 0 || amount > 9999999999.99) {
     return res.status(400).json({ message: "Fee must be greater than zero." });
@@ -879,7 +1052,9 @@ exports.getSparklesDailyPayments = async (req, res) => {
     );
     return res.status(200).json({ data: result.rows });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to load Sparkles payments." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to load Sparkles payments." });
   }
 };
 
@@ -895,12 +1070,24 @@ exports.createSparklesDailyPayment = async (req, res) => {
        RETURNING id, payment_date, amount_cash, amount_card`,
       [payment.paymentDate, payment.amountCash, payment.amountCard],
     );
-    return res.status(201).json({ message: "Sparkles daily payment recorded.", payment: result.rows[0] });
+    return res
+      .status(201)
+      .json({
+        message: "Sparkles daily payment recorded.",
+        payment: result.rows[0],
+      });
   } catch (error) {
     if (error.code === "23505") {
-      return res.status(409).json({ message: "A Sparkles payment for this date already exists. Edit that record instead." });
+      return res
+        .status(409)
+        .json({
+          message:
+            "A Sparkles payment for this date already exists. Edit that record instead.",
+        });
     }
-    return res.status(500).json({ message: error.message || "Unable to record Sparkles payment." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to record Sparkles payment." });
   }
 };
 
@@ -924,12 +1111,21 @@ exports.updateSparklesDailyPayment = async (req, res) => {
     if (!result.rowCount) {
       return res.status(404).json({ message: "Sparkles payment not found." });
     }
-    return res.status(200).json({ message: "Sparkles daily payment updated.", payment: result.rows[0] });
+    return res
+      .status(200)
+      .json({
+        message: "Sparkles daily payment updated.",
+        payment: result.rows[0],
+      });
   } catch (error) {
     if (error.code === "23505") {
-      return res.status(409).json({ message: "A Sparkles payment for this date already exists." });
+      return res
+        .status(409)
+        .json({ message: "A Sparkles payment for this date already exists." });
     }
-    return res.status(500).json({ message: error.message || "Unable to update Sparkles payment." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to update Sparkles payment." });
   }
 };
 
@@ -948,7 +1144,9 @@ exports.deleteSparklesDailyPayment = async (req, res) => {
     }
     return res.status(200).json({ message: "Sparkles daily payment deleted." });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to delete Sparkles payment." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to delete Sparkles payment." });
   }
 };
 
@@ -957,10 +1155,14 @@ exports.getPaymentReport = async (req, res) => {
   const paymentMethod = String(req.query.payment_method || "all");
   const source = String(req.query.source || "arcade");
   if (source !== "arcade" && source !== "sparkles") {
-    return res.status(400).json({ message: "Choose a valid receivables source." });
+    return res
+      .status(400)
+      .json({ message: "Choose a valid receivables source." });
   }
   if (source === "sparkles" && req.entity !== "kl") {
-    return res.status(403).json({ message: "Sparkles is available only in the KL entity." });
+    return res
+      .status(403)
+      .json({ message: "Sparkles is available only in the KL entity." });
   }
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
     return res.status(400).json({ message: "Choose a valid reporting month." });
@@ -1013,9 +1215,10 @@ exports.getPaymentReport = async (req, res) => {
       });
     }
 
-    const [payments, hourlyFeePayments, comparison, months] = await Promise.all([
-      db.query(
-      `
+    const [payments, hourlyFeePayments, comparison, months] = await Promise.all(
+      [
+        db.query(
+          `
         SELECT
           p.id,
           p.amount,
@@ -1041,19 +1244,19 @@ exports.getPaymentReport = async (req, res) => {
         GROUP BY p.id, c.id, c.name
         ORDER BY p.paid_on DESC, p.id DESC
       `,
-      [monthStart, nextMonthStart, paymentMethod],
-      ),
-      db.query(
-        `SELECT id, paid_on, hours_worked AS hours, amount, payment_method
+          [monthStart, nextMonthStart, paymentMethod],
+        ),
+        db.query(
+          `SELECT id, paid_on, hours_worked AS hours, amount, payment_method
          FROM arcade_hourly_fee_payments
          WHERE paid_on >= $1
            AND paid_on < $2
            AND ($3 = 'all' OR payment_method = $3)
          ORDER BY paid_on DESC, id DESC`,
-        [monthStart, nextMonthStart, paymentMethod],
-      ),
-      db.query(
-        `
+          [monthStart, nextMonthStart, paymentMethod],
+        ),
+        db.query(
+          `
           WITH fee_totals AS (
             SELECT customer_id, SUM(amount) AS expected_fees
             FROM arcade_fees f
@@ -1082,9 +1285,9 @@ exports.getPaymentReport = async (req, res) => {
              OR payment_totals.received IS NOT NULL
           ORDER BY c.name ASC
         `,
-        [monthStart, nextMonthStart, paymentMethod],
-      ),
-      db.query(`
+          [monthStart, nextMonthStart, paymentMethod],
+        ),
+        db.query(`
         SELECT TO_CHAR(p.paid_on, 'YYYY-MM') AS month
         FROM arcade_payments p
         JOIN arcade_customers c ON c.id = p.customer_id
@@ -1099,7 +1302,8 @@ exports.getPaymentReport = async (req, res) => {
         SELECT TO_CHAR(CURRENT_DATE, 'YYYY-MM') AS month
         ORDER BY month DESC
       `),
-    ]);
+      ],
+    );
 
     return res.status(200).json({
       source,
@@ -1109,7 +1313,9 @@ exports.getPaymentReport = async (req, res) => {
       months: months.rows.map((row) => row.month),
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to generate payment report." });
+    return res
+      .status(500)
+      .json({ message: error.message || "Unable to generate payment report." });
   }
 };
 
@@ -1294,6 +1500,10 @@ exports.getDashboardStats = async (req, res) => {
       profit_loss: profitLoss.rows,
     });
   } catch (error) {
-    return res.status(500).json({ message: error.message || "Unable to load dashboard statistics." });
+    return res
+      .status(500)
+      .json({
+        message: error.message || "Unable to load dashboard statistics.",
+      });
   }
 };

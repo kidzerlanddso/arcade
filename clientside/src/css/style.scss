@@ -751,6 +751,8 @@ $rhs-charcoal: #25282a;
   margin: 0 auto 1rem;
 }
 .arcade-invoice-sheet {
+  display: flex;
+  flex-direction: column;
   width: min(210mm, 100%);
   min-height: 270mm;
   margin: 0 auto;
@@ -792,6 +794,14 @@ $rhs-charcoal: #25282a;
 .arcade-invoice-table th {
   color: #344054;
 }
+.arcade-invoice-total-spacer td {
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+}
+.arcade-invoice-table tfoot th {
+  border-top: 2px solid #212e52;
+}
 .arcade-invoice-amount {
   text-align: right;
   white-space: nowrap;
@@ -802,12 +812,13 @@ $rhs-charcoal: #25282a;
   color: #667085;
 }
 .arcade-invoice-footnote {
-  margin-top: 5rem;
+  margin-top: auto;
   padding-top: 1rem;
   border-top: 1px solid #e4e7ec;
   color: #667085;
   font-size: 0.65rem;
   font-style: italic;
+  flex-shrink: 0;
 }
 .arcade-muted {
   margin: 0;
@@ -972,6 +983,9 @@ $rhs-charcoal: #25282a;
     min-height: 0;
     padding: 1rem;
   }
+  .arcade-invoice-footnote {
+    margin-top: 3rem;
+  }
   .arcade-invoice-header {
     flex-direction: column;
   }
@@ -1001,7 +1015,7 @@ $rhs-charcoal: #25282a;
   }
   .arcade-invoice-sheet {
     width: 100%;
-    min-height: 0;
+    min-height: 297mm;
     margin: 0;
     padding: 18mm;
     box-shadow: none;
