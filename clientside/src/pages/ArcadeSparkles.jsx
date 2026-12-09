@@ -91,7 +91,9 @@ function ArcadeSparkles() {
       setHistoryPage(1);
       setForm(emptyForm());
       setEditingId(null);
-      setNotice(editingId ? "Daily payment updated." : "Daily payment recorded.");
+      setNotice(
+        editingId ? "Daily payment updated." : "Daily payment recorded.",
+      );
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
@@ -200,7 +202,10 @@ function ArcadeSparkles() {
             <p>Only one daily total can be entered for each date.</p>
           </div>
         </div>
-        <form className="arcade-form arcade-sparkles-form" onSubmit={savePayment}>
+        <form
+          className="arcade-form arcade-sparkles-form"
+          onSubmit={savePayment}
+        >
           <label>
             Date
             <input
@@ -268,7 +273,10 @@ function ArcadeSparkles() {
               {historyMonth !== "all" ? ` · ${formatMonth(historyMonth)}` : ""}
             </p>
           </div>
-          <label className="arcade-month-picker" htmlFor="sparkles-history-month">
+          <label
+            className="arcade-month-picker"
+            htmlFor="sparkles-history-month"
+          >
             Filter by month
             <select
               id="sparkles-history-month"
@@ -308,11 +316,16 @@ function ArcadeSparkles() {
                   {visibleHistoryPayments.map((payment) => (
                     <tr key={payment.id}>
                       <td>{String(payment.payment_date).slice(0, 10)}</td>
-                      <td className="text-end">{currency(payment.amount_cash)}</td>
-                      <td className="text-end">{currency(payment.amount_card)}</td>
+                      <td className="text-end">
+                        {currency(payment.amount_cash)}
+                      </td>
+                      <td className="text-end">
+                        {currency(payment.amount_card)}
+                      </td>
                       <td className="text-end">
                         {currency(
-                          Number(payment.amount_cash) + Number(payment.amount_card),
+                          Number(payment.amount_cash) +
+                            Number(payment.amount_card),
                         )}
                       </td>
                       <td>

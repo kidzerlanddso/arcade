@@ -22,15 +22,17 @@ const formatReferenceMonth = (value) => {
   if (!match) return String(value || "");
   const month = Number(match[2]);
   return month >= 1 && month <= 12
-    ? `${new Date(Date.UTC(Number(match[1]), month - 1)).toLocaleString("en", {
+    ? new Date(Date.UTC(Number(match[1]), month - 1)).toLocaleString("en", {
         month: "short",
+        year: "numeric",
         timeZone: "UTC",
-      })}${match[1].slice(-2)}`
+      })
     : String(value);
 };
 
 const customerAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
 const customerPageSize = 12;
+const ledgerPageSize = 10;
 
 function ArcadeCustomerManagement() {
   const isNnc = getCurrentEntity() === "nnc";
@@ -41,6 +43,9 @@ function ArcadeCustomerManagement() {
   const [customerStatusFilter, setCustomerStatusFilter] = useState("all");
   const [customerLetter, setCustomerLetter] = useState("all");
   const [customerPage, setCustomerPage] = useState(1);
+  const [activeLedgerTab, setActiveLedgerTab] = useState("fees");
+  const [feePage, setFeePage] = useState(1);
+  const [paymentPage, setPaymentPage] = useState(1);
   const [selectedId, setSelectedId] = useState("");
   const [details, setDetails] = useState(null);
   const [error, setError] = useState("");
@@ -318,6 +323,23 @@ function ArcadeCustomerManagement() {
     (currentCustomerPage - 1) * customerPageSize,
     currentCustomerPage * customerPageSize,
   );
+  const fees = details?.fees || [];
+  const payments = details?.payments || [];
+  const feePageCount = Math.max(1, Math.ceil(fees.length / ledgerPageSize));
+  const paymentPageCount = Math.max(
+    1,
+    Math.ceil(payments.length / ledgerPageSize),
+  );
+  const currentFeePage = Math.min(feePage, feePageCount);
+  const currentPaymentPage = Math.min(paymentPage, paymentPageCount);
+  const pagedFees = fees.slice(
+    (currentFeePage - 1) * ledgerPageSize,
+    currentFeePage * ledgerPageSize,
+  );
+  const pagedPayments = payments.slice(
+    (currentPaymentPage - 1) * ledgerPageSize,
+    currentPaymentPage * ledgerPageSize,
+  );
   const selectedPayments = (details?.payments || []).filter((payment) =>
     selectedPaymentIds.includes(String(payment.id)),
   );
@@ -553,7 +575,9 @@ function ArcadeCustomerManagement() {
   };
 
   return (
-    <main className="arcade-management page-container">
+    <main
+      className={`arcade-management page-container${customerId ? " arcade-customer-detail-page" : ""}`}
+    >
       <header className="arcade-management-header">
         <div>
           <p className="arcade-eyebrow">
@@ -738,14 +762,15 @@ function ArcadeCustomerManagement() {
             )}
           </div>
           {filteredCustomers.length > customerPageSize && (
-            <nav className="arcade-customer-pagination" aria-label="Customer pages">
+            <nav
+              className="arcade-customer-pagination"
+              aria-label="Customer pages"
+            >
               <button
                 type="button"
                 className="btn btn-outline-primary btn-sm"
                 disabled={currentCustomerPage === 1}
-                onClick={() =>
-                  setCustomerPage((page) => Math.max(1, page - 1))
-                }
+                onClick={() => setCustomerPage((page) => Math.max(1, page - 1))}
               >
                 Previous
               </button>
@@ -771,15 +796,24 @@ function ArcadeCustomerManagement() {
 
       {details && !loading && (
         <>
-          <section className="arcade-customer-overview">
-            <div>
-              <h2>{details.customer?.name}</h2>
-              {details.customer?.created_at && (
-                <p>
-                  Started from{" "}
-                  <strong> {details.customer.created_at.split("T")[0]}</strong>
-                </p>
-              )}
+          <section className="arcade-customer-overview arcade-customer-profile">
+            <div className="arcade-customer-profile-identity">
+              <span
+                className="arcade-customer-profile-avatar"
+                aria-hidden="true"
+              >
+                {details.customer?.name?.trim().charAt(0).toUpperCase() || "#"}
+              </span>
+              <div>
+                <p className="arcade-eyebrow">Customer account</p>
+                <h2>{details.customer?.name}</h2>
+                {details.customer?.created_at && (
+                  <p>
+                    Customer since{" "}
+                    <strong>{details.customer.created_at.split("T")[0]}</strong>
+                  </p>
+                )}
+              </div>
             </div>
             <div className="arcade-customer-actions">
               <button
@@ -800,7 +834,7 @@ function ArcadeCustomerManagement() {
                   onClick={deleteCustomer}
                   disabled={saving}
                 >
-                  Archive
+                  Deactivate
                 </button>
               ) : (
                 <button
@@ -902,167 +936,308 @@ function ArcadeCustomerManagement() {
             )}
           </section>
 
-          <section className="arcade-section">
-            <div className="arcade-section-heading">
+          <section className="arcade-section arcade-ledger-section">
+            <div className="arcade-section-heading arcade-ledger-section-heading">
               <div>
-                <h2>Monthly Fees</h2>
-                <p>Charges issued to this customer.</p>
+                <h2>Account activity</h2>
+                <p>Review charges and payments recorded for this customer.</p>
               </div>
+            </div>
+            <div
+              className="arcade-tabs arcade-ledger-tabs"
+              role="tablist"
+              aria-label="Customer account activity"
+            >
               <button
                 type="button"
-                className="btn btn-outline-primary"
-                onClick={() => openModal("fee")}
+                id="customer-fees-tab"
+                role="tab"
+                aria-selected={activeLedgerTab === "fees"}
+                aria-controls="customer-ledger-panel"
+                className={activeLedgerTab === "fees" ? "active" : ""}
+                onClick={() => setActiveLedgerTab("fees")}
               >
-                Add fee
+                Monthly Fees <span>{fees.length}</span>
+              </button>
+              <button
+                type="button"
+                id="customer-payments-tab"
+                role="tab"
+                aria-selected={activeLedgerTab === "payments"}
+                aria-controls="customer-ledger-panel"
+                className={activeLedgerTab === "payments" ? "active" : ""}
+                onClick={() => setActiveLedgerTab("payments")}
+              >
+                Payments <span>{payments.length}</span>
               </button>
             </div>
-            {details.fees?.length ? (
-              <div className="arcade-record-list">
-                {details.fees.map((fee) => (
-                  <article key={fee.id}>
+            <div
+              className="arcade-ledger-panel"
+              id="customer-ledger-panel"
+              role="tabpanel"
+              aria-labelledby={
+                activeLedgerTab === "fees"
+                  ? "customer-fees-tab"
+                  : "customer-payments-tab"
+              }
+              tabIndex={0}
+            >
+              {activeLedgerTab === "fees" ? (
+                <>
+                  <div className="arcade-ledger-toolbar">
                     <div>
-                      <strong>{fee.description || "Monthly fee"}</strong>
-                      <span>Issued {fee.issued_on}</span>
-                      <span>M: {fee.notes}</span>
+                      <h3>Monthly Fees</h3>
+                      <p>Charges issued to this customer.</p>
                     </div>
-                    <strong>{currency(fee.amount)}</strong>
-                    <div className="arcade-record-actions">
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-primary"
-                        onClick={() => openModal("fee", fee)}
-                      >
-                        <img
-                          src={editIcon}
-                          alt="Edit"
-                          style={{ width: "16px", height: "16px" }}
-                        />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-danger"
-                        onClick={() => deleteFee(fee)}
-                        disabled={saving}
-                      >
-                        <img
-                          src={deleteIcon}
-                          alt="Delete"
-                          style={{ width: "16px", height: "16px" }}
-                        />
-                      </button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <p className="arcade-muted">No fees recorded.</p>
-            )}
-          </section>
-
-          <section className="arcade-section">
-            <div className="arcade-section-heading">
-              <div>
-                <h2>Payments</h2>
-                <p>
-                  Record cash, bank transfer, or card payments and allocate them
-                  to a fee.
-                </p>
-              </div>
-              <div className="arcade-payment-toolbar">
-                {details.payments?.length > 0 && (
-                  <label className="arcade-select-all">
-                    <input
-                      type="checkbox"
-                      checked={allPaymentsSelected}
-                      onChange={toggleAllPayments}
-                    />
-                    Select all
-                  </label>
-                )}
-                <button
-                  type="button"
-                  className="btn btn-outline-primary"
-                  onClick={generateInvoice}
-                  disabled={selectedPayments.length === 0}
-                >
-                  Generate invoice
-                  {selectedPayments.length
-                    ? ` (${selectedPayments.length})`
-                    : ""}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline-primary"
-                  onClick={() => openModal("payment")}
-                >
-                  Record payment
-                </button>
-              </div>
-            </div>
-            {details.payments?.length ? (
-              <div className="arcade-record-list">
-                {details.payments.map((payment) => (
-                  <article key={payment.id}>
-                    <label className="arcade-payment-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={selectedPaymentIds.includes(
-                          String(payment.id),
-                        )}
-                        onChange={() => togglePaymentSelection(payment.id)}
-                        aria-label={`Select payment ${currency(payment.amount)} dated ${payment.paid_on}`}
-                      />
-                    </label>
-                    <div>
-                      <strong>
-                        {currency(payment.amount)} ·{" "}
-                        {payment.payment_method === "bank_transfer"
-                          ? "Bank transfer"
-                          : payment.payment_method === "card"
-                            ? "Card"
-                            : "Cash"}
-                      </strong>
-                      <span>
-                        Paid {payment.paid_on}
-                        {payment.reference ? ` · Ref ${payment.reference}` : ""}
-                      </span>
-                      {payment.allocations?.map((allocation) => (
-                        <span key={allocation.fee_id}>
-                          Allocated {currency(allocation.allocated_amount)}{" "}
-                        </span>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => openModal("fee")}
+                    >
+                      Add fee
+                    </button>
+                  </div>
+                  {fees.length ? (
+                    <div className="arcade-record-list arcade-ledger-list">
+                      {pagedFees.map((fee) => (
+                        <article key={fee.id}>
+                          <div className="arcade-ledger-record-copy">
+                            <strong>{fee.description || "Monthly fee"}</strong>
+                            <span>
+                              Issued {String(fee.issued_on || "").split("T")[0]}
+                            </span>
+                            {fee.notes && <span title={fee.notes}>{fee.notes}</span>}
+                          </div>
+                          <strong className="arcade-ledger-amount">
+                            {currency(fee.amount)}
+                          </strong>
+                          <div className="arcade-record-actions">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-primary"
+                              onClick={() => openModal("fee", fee)}
+                              aria-label={`Edit ${fee.description || "monthly fee"}`}
+                            >
+                              <img
+                                src={editIcon}
+                                alt=""
+                                style={{ width: "16px", height: "16px" }}
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger"
+                              onClick={() => deleteFee(fee)}
+                              disabled={saving}
+                              aria-label={`Delete ${fee.description || "monthly fee"}`}
+                            >
+                              <img
+                                src={deleteIcon}
+                                alt=""
+                                style={{ width: "16px", height: "16px" }}
+                              />
+                            </button>
+                          </div>
+                        </article>
                       ))}
                     </div>
-                    <div className="arcade-record-actions">
+                  ) : (
+                    <p className="arcade-muted arcade-ledger-empty">
+                      No fees recorded yet.
+                    </p>
+                  )}
+                  {fees.length > ledgerPageSize && (
+                    <nav
+                      className="arcade-customer-pagination arcade-ledger-pagination"
+                      aria-label="Monthly fee pages"
+                    >
+                      <span aria-live="polite">
+                        Showing {(currentFeePage - 1) * ledgerPageSize + 1}–
+                        {Math.min(currentFeePage * ledgerPageSize, fees.length)}{" "}
+                        of {fees.length}
+                      </span>
+                      <div>
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary btn-sm"
+                          disabled={currentFeePage === 1}
+                          onClick={() =>
+                            setFeePage((page) => Math.max(1, page - 1))
+                          }
+                        >
+                          Previous
+                        </button>
+                        <span>
+                          Page {currentFeePage} of {feePageCount}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary btn-sm"
+                          disabled={currentFeePage === feePageCount}
+                          onClick={() =>
+                            setFeePage((page) =>
+                              Math.min(feePageCount, page + 1),
+                            )
+                          }
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </nav>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="arcade-ledger-toolbar arcade-payments-toolbar">
+                    <div>
+                      <h3>Payments</h3>
+                      <p>Track received payments and allocate them to fees.</p>
+                    </div>
+                    <div className="arcade-payment-toolbar">
+                      {payments.length > 0 && (
+                        <label className="arcade-select-all">
+                          <input
+                            type="checkbox"
+                            checked={allPaymentsSelected}
+                            onChange={toggleAllPayments}
+                          />
+                          Select all
+                        </label>
+                      )}
                       <button
                         type="button"
-                        className="btn btn-sm btn-outline-primary"
-                        onClick={() => openModal("payment", payment)}
+                        className="btn btn-outline-primary"
+                        onClick={generateInvoice}
+                        disabled={selectedPayments.length === 0}
                       >
-                        <img
-                          src={editIcon}
-                          alt="Edit"
-                          style={{ width: "16px", height: "16px" }}
-                        />
+                        Generate invoice
+                        {selectedPayments.length
+                          ? ` (${selectedPayments.length})`
+                          : ""}
                       </button>
                       <button
                         type="button"
-                        className="btn btn-sm btn-outline-danger"
-                        onClick={() => deletePayment(payment)}
-                        disabled={saving}
+                        className="btn btn-primary"
+                        onClick={() => openModal("payment")}
                       >
-                        <img
-                          src={deleteIcon}
-                          alt="Delete"
-                          style={{ width: "16px", height: "16px" }}
-                        />
+                        Record payment
                       </button>
                     </div>
-                  </article>
-                ))}
-              </div>
-            ) : (
-              <p className="arcade-muted">No payments recorded.</p>
-            )}
+                  </div>
+                  {payments.length ? (
+                    <div className="arcade-record-list arcade-ledger-list arcade-payment-ledger-list">
+                      {pagedPayments.map((payment) => (
+                        <article key={payment.id}>
+                          <label className="arcade-payment-checkbox">
+                            <input
+                              type="checkbox"
+                              checked={selectedPaymentIds.includes(
+                                String(payment.id),
+                              )}
+                              onChange={() =>
+                                togglePaymentSelection(payment.id)
+                              }
+                              aria-label={`Select payment ${currency(payment.amount)} dated ${payment.paid_on}`}
+                            />
+                          </label>
+                          <div className="arcade-ledger-record-copy">
+                            <strong>
+                              {payment.payment_method === "bank_transfer"
+                                ? "Bank transfer"
+                                : payment.payment_method === "card"
+                                  ? "Card payment"
+                                  : "Cash payment"}
+                            </strong>
+                            <span>
+                              Paid {String(payment.paid_on || "").split("T")[0]}
+                              {payment.reference
+                                ? ` · Ref ${formatReferenceMonth(payment.reference)}`
+                                : ""}
+                            </span>
+                          </div>
+                          <strong className="arcade-ledger-amount">
+                            {currency(payment.amount)}
+                          </strong>
+                          <div className="arcade-record-actions">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-primary"
+                              onClick={() => openModal("payment", payment)}
+                              aria-label={`Edit payment of ${currency(payment.amount)}`}
+                            >
+                              <img
+                                src={editIcon}
+                                alt=""
+                                style={{ width: "16px", height: "16px" }}
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger"
+                              onClick={() => deletePayment(payment)}
+                              disabled={saving}
+                              aria-label={`Delete payment of ${currency(payment.amount)}`}
+                            >
+                              <img
+                                src={deleteIcon}
+                                alt=""
+                                style={{ width: "16px", height: "16px" }}
+                              />
+                            </button>
+                          </div>
+                        </article>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="arcade-muted arcade-ledger-empty">
+                      No payments recorded yet.
+                    </p>
+                  )}
+                  {payments.length > ledgerPageSize && (
+                    <nav
+                      className="arcade-customer-pagination arcade-ledger-pagination"
+                      aria-label="Payment pages"
+                    >
+                      <span aria-live="polite">
+                        Showing {(currentPaymentPage - 1) * ledgerPageSize + 1}–
+                        {Math.min(
+                          currentPaymentPage * ledgerPageSize,
+                          payments.length,
+                        )}{" "}
+                        of {payments.length}
+                      </span>
+                      <div>
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary btn-sm"
+                          disabled={currentPaymentPage === 1}
+                          onClick={() =>
+                            setPaymentPage((page) => Math.max(1, page - 1))
+                          }
+                        >
+                          Previous
+                        </button>
+                        <span>
+                          Page {currentPaymentPage} of {paymentPageCount}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn btn-outline-primary btn-sm"
+                          disabled={currentPaymentPage === paymentPageCount}
+                          onClick={() =>
+                            setPaymentPage((page) =>
+                              Math.min(paymentPageCount, page + 1),
+                            )
+                          }
+                        >
+                          Next
+                        </button>
+                      </div>
+                    </nav>
+                  )}
+                </>
+              )}
+            </div>
           </section>
         </>
       )}
