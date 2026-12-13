@@ -1065,7 +1065,7 @@ $rhs-charcoal: #25282a;
 
 @media print {
   @page {
-    size: A4;
+    size: A4 portrait;
     margin: 0;
   }
   html,
@@ -1076,14 +1076,15 @@ $rhs-charcoal: #25282a;
     width: 210mm !important;
     min-width: 210mm !important;
     max-width: 210mm !important;
-    min-height: 297mm !important;
+    height: auto !important;
+    min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     overflow: visible !important;
   }
   body * {
     visibility: hidden !important;
-    margin: 15mm; /* Adds your own clean page padding back */
+    margin: 0 !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -1098,9 +1099,11 @@ $rhs-charcoal: #25282a;
     width: 210mm !important;
     min-width: 210mm !important;
     max-width: 210mm !important;
+    height: 297mm !important;
     min-height: 297mm !important;
     overflow: visible;
-    padding: 0;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #fff;
   }
   .arcade-invoice-toolbar {
@@ -1119,24 +1122,35 @@ $rhs-charcoal: #25282a;
     padding: 18mm !important;
     box-sizing: border-box !important;
     box-shadow: none;
+    break-after: avoid-page;
+    break-inside: avoid-page;
   }
   .arcade-invoice-header {
     flex-direction: row !important;
     justify-content: space-between !important;
     gap: 2rem !important;
+    break-inside: avoid;
   }
   .arcade-invoice-meta {
     min-width: 200px !important;
   }
   .arcade-invoice-overlay .table-responsive {
+    flex: 1 1 auto !important;
     width: 100% !important;
     max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
     overflow: visible !important;
   }
   .arcade-invoice-table {
     width: 100% !important;
     table-layout: fixed;
+    margin: 1rem 0 0 !important;
     font-size: small !important;
+    break-inside: auto;
+  }
+  .arcade-invoice-table tr {
+    break-inside: avoid;
   }
   .arcade-invoice-table th,
   .arcade-invoice-table td {
