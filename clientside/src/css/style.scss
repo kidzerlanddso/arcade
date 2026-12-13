@@ -838,6 +838,20 @@ $rhs-charcoal: #25282a;
   color: #202938;
   box-shadow: 0 8px 32px rgba(16, 24, 40, 0.14);
 }
+.arcade-invoice-sheet.arcade-invoice-pdf-export {
+  width: 210mm !important;
+  min-width: 210mm !important;
+  max-width: 210mm !important;
+  height: 297mm !important;
+  min-height: 297mm !important;
+  max-height: 297mm !important;
+  margin: 0 !important;
+  padding: 18mm !important;
+  box-sizing: border-box !important;
+}
+.arcade-invoice-pdf-export .arcade-invoice-header {
+  flex-direction: row !important;
+}
 .arcade-invoice-header {
   display: flex;
   justify-content: space-between;

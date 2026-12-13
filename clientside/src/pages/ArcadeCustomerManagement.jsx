@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import html2pdf from "html2pdf.js";
 import api, { getCurrentEntity } from "../api/axios";
 import kl_logo from "../assets/logo.png";
 import nnc_logo from "../assets/nnc_logo.png";
@@ -62,6 +63,9 @@ function ArcadeCustomerManagement() {
   const [selectedPaymentIds, setSelectedPaymentIds] = useState([]);
   const [invoiceOpen, setInvoiceOpen] = useState(false);
   const [invoiceNumber, setInvoiceNumber] = useState("");
+  const [invoiceGenerating, setInvoiceGenerating] = useState(false);
+  const [invoiceError, setInvoiceError] = useState("");
+  const invoiceSheetRef = useRef(null);
 
   const [customerForm, setCustomerForm] = useState({
     name: "",
@@ -374,6 +378,39 @@ function ArcadeCustomerManagement() {
         : `AR-${selectedId}-${sortedPayments.map((payment) => payment.id).join("-")}`,
     );
     setInvoiceOpen(true);
+  };
+  const downloadInvoicePdf = async () => {
+    if (!invoiceSheetRef.current || invoiceGenerating) return;
+    setInvoiceGenerating(true);
+    setInvoiceError("");
+    try {
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)),
+      );
+      await html2pdf()
+        .set({
+          margin: 0,
+          filename: `${invoiceNumber || "payment-invoice"}.pdf`,
+          image: { type: "jpeg", quality: 0.98 },
+          html2canvas: {
+            scale: 2,
+            useCORS: true,
+            backgroundColor: "#ffffff",
+          },
+          jsPDF: {
+            unit: "mm",
+            format: "a4",
+            orientation: "portrait",
+          },
+        })
+        .from(invoiceSheetRef.current)
+        .save();
+    } catch (requestError) {
+      console.error("Unable to generate payment invoice PDF.", requestError);
+      setInvoiceError("Unable to generate the PDF. Please try again.");
+    } finally {
+      setInvoiceGenerating(false);
+    }
   };
   const openCustomerForm = (customer = null) => {
     setEditingCustomerId(customer?.id || null);
@@ -1508,12 +1545,21 @@ function ArcadeCustomerManagement() {
             <button
               type="button"
               className="btn btn-primary"
-              onClick={() => window.print()}
+              onClick={downloadInvoicePdf}
+              disabled={invoiceGenerating}
             >
-              Print / Save PDF
+              {invoiceGenerating ? "Generating PDF…" : "Download PDF"}
             </button>
           </div>
-          <article className="arcade-invoice-sheet">
+          {invoiceError && (
+            <p className="alert alert-danger" role="alert">
+              {invoiceError}
+            </p>
+          )}
+          <article
+            ref={invoiceSheetRef}
+            className={`arcade-invoice-sheet${invoiceGenerating ? " arcade-invoice-pdf-export" : ""}`}
+          >
             <header className="arcade-invoice-header">
               <div>
                 <p
