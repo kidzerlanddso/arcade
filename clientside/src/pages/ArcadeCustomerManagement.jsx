@@ -18,6 +18,8 @@ const currency = (value) =>
     style: "currency",
     currency: "AED",
   });
+const invoicePdfFilename = (invoiceNumber) =>
+  `${String(invoiceNumber || "payment-invoice").replace(/[\\/:*?"<>|]+/g, "-")}.pdf`;
 const formatReferenceMonth = (value) => {
   const match = /^(\d{4})-(\d{2})$/.exec(String(value || ""));
   if (!match) return String(value || "");
@@ -379,7 +381,7 @@ function ArcadeCustomerManagement() {
     );
     setInvoiceOpen(true);
   };
-  const downloadInvoicePdf = async () => {
+  const createInvoicePdfBlob = async () => {
     if (!invoiceSheetRef.current || invoiceGenerating) return;
     setInvoiceGenerating(true);
     setInvoiceError("");
@@ -387,10 +389,11 @@ function ArcadeCustomerManagement() {
       await new Promise((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       );
-      await html2pdf()
+      const filename = invoicePdfFilename(invoiceNumber);
+      const worker = html2pdf()
         .set({
           margin: 0,
-          filename: `${invoiceNumber || "payment-invoice"}.pdf`,
+          filename,
           image: { type: "jpeg", quality: 0.98 },
           html2canvas: {
             scale: 2,
@@ -404,10 +407,72 @@ function ArcadeCustomerManagement() {
           },
         })
         .from(invoiceSheetRef.current)
-        .save();
+        .toPdf();
+      const pdf = await worker.get("pdf");
+      pdf.setProperties({ title: filename.replace(/\.pdf$/i, "") });
+      return await worker.outputPdf("blob");
     } catch (requestError) {
       console.error("Unable to generate payment invoice PDF.", requestError);
       setInvoiceError("Unable to generate the PDF. Please try again.");
+      return null;
+    }
+  };
+  const downloadInvoicePdf = async () => {
+    const blob = await createInvoicePdfBlob();
+    if (!blob) {
+      setInvoiceGenerating(false);
+      return;
+    }
+
+    try {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = invoicePdfFilename(invoiceNumber);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (requestError) {
+      console.error("Unable to download payment invoice PDF.", requestError);
+      setInvoiceError("Unable to download the PDF. Please try again.");
+    } finally {
+      setInvoiceGenerating(false);
+    }
+  };
+  const shareInvoicePdf = async () => {
+    const blob = await createInvoicePdfBlob();
+    if (!blob) {
+      setInvoiceGenerating(false);
+      return;
+    }
+
+    try {
+      const filename = invoicePdfFilename(invoiceNumber);
+      const file = new File([blob], filename, { type: "application/pdf" });
+      if (
+        typeof navigator.share === "function" &&
+        (!navigator.canShare || navigator.canShare({ files: [file] }))
+      ) {
+        await navigator.share({
+          files: [file],
+          title: filename.replace(/\.pdf$/i, ""),
+        });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch (requestError) {
+      if (requestError.name !== "AbortError") {
+        console.error("Unable to share payment invoice PDF.", requestError);
+        setInvoiceError("Unable to share the PDF. Please try again.");
+      }
     } finally {
       setInvoiceGenerating(false);
     }
@@ -1549,6 +1614,14 @@ function ArcadeCustomerManagement() {
               disabled={invoiceGenerating}
             >
               {invoiceGenerating ? "Generating PDF…" : "Download PDF"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-outline-primary"
+              onClick={shareInvoicePdf}
+              disabled={invoiceGenerating}
+            >
+              Share / Print PDF
             </button>
           </div>
           {invoiceError && (
