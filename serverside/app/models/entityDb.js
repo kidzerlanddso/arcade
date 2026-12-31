@@ -5,6 +5,7 @@ const entityTableNames = [
   "arcade_customers",
   "arcade_customer_contacts",
   "arcade_fees",
+  "arcade_fee_generation_exclusions",
   "arcade_payments",
   "arcade_payment_allocations",
   "arcade_hourly_fee_payments",
@@ -15,7 +16,10 @@ const mapEntityTables = (sql) => {
   if (getCurrentEntity() !== "nnc" || typeof sql !== "string") return sql;
   return entityTableNames.reduce(
     (mappedSql, tableName) =>
-      mappedSql.replaceAll(tableName, `nnc_${tableName.slice("arcade_".length)}`),
+      mappedSql.replaceAll(
+        tableName,
+        `nnc_${tableName.slice("arcade_".length)}`,
+      ),
     sql,
   );
 };

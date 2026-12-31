@@ -179,46 +179,6 @@ function ArcadeDashboard() {
           <section className="arcade-section">
             <div className="arcade-section-heading">
               <div>
-                <h2>Monthly breakdown</h2>
-                <p>Compare fees issued with payments received.</p>
-              </div>
-            </div>
-            <div className="table-responsive">
-              <table className="table arcade-month-table">
-                <thead>
-                  <tr>
-                    <th>Month</th>
-                    <th>Fees issued</th>
-                    <th>Payments received</th>
-                    <th>Difference</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {months.map((month) => {
-                    const monthName = new Date(
-                      year,
-                      Number(month.month) - 1,
-                      1,
-                    ).toLocaleString(undefined, { month: "long" });
-                    const fees = Number(month.fees || 0);
-                    const payments = Number(month.payments || 0);
-                    return (
-                      <tr key={month.month}>
-                        <th scope="row">{monthName}</th>
-                        <td>{formatMoney(fees)}</td>
-                        <td>{formatMoney(payments)}</td>
-                        <td>{formatMoney(fees - payments)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section className="arcade-section">
-            <div className="arcade-section-heading">
-              <div>
                 <h2>Profit &amp; loss</h2>
                 <p>
                   Monthly income less recorded expenses

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import html2pdf from "html2pdf.js";
 import api, { getCurrentEntity } from "../api/axios";
 import kl_logo from "../assets/logo.png";
 import nnc_logo from "../assets/nnc_logo.png";
@@ -386,6 +385,7 @@ function ArcadeCustomerManagement() {
     setInvoiceGenerating(true);
     setInvoiceError("");
     try {
+      const { default: html2pdf } = await import("html2pdf.js");
       await new Promise((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(resolve)),
       );

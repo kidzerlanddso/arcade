@@ -1,5 +1,34 @@
 const db = require("../models/entityDb");
 const { buildInvoiceHtml, saveInvoice } = require("../services/arcadeInvoice");
+const { getCurrentEntity } = require("../services/entityContext");
+
+const feeGenerationExclusionsReady = new Map();
+
+const ensureFeeGenerationExclusions = () => {
+  const entity = getCurrentEntity();
+  if (!feeGenerationExclusionsReady.has(entity)) {
+    const setup = db
+      .query(
+        `
+        CREATE TABLE IF NOT EXISTS arcade_fee_generation_exclusions (
+          id BIGSERIAL PRIMARY KEY,
+          customer_id BIGINT NOT NULL,
+          description VARCHAR(255) NOT NULL,
+          amount NUMERIC(12, 2) NOT NULL,
+          issued_month DATE NOT NULL,
+          notes TEXT
+        )
+      `,
+      )
+      .catch((error) => {
+        feeGenerationExclusionsReady.delete(entity);
+        throw error;
+      });
+    feeGenerationExclusionsReady.set(entity, setup);
+  }
+
+  return feeGenerationExclusionsReady.get(entity);
+};
 
 const allowedPaymentMethods = (entity) =>
   entity === "nnc"
@@ -160,12 +189,10 @@ exports.createCustomer = async (req, res) => {
       [name, req.body?.notes || null, req.body?.is_active ?? true],
     );
 
-    return res
-      .status(201)
-      .json({
-        message: "Customer created successfully.",
-        customer: result.rows[0],
-      });
+    return res.status(201).json({
+      message: "Customer created successfully.",
+      customer: result.rows[0],
+    });
   } catch (error) {
     return res
       .status(500)
@@ -205,12 +232,10 @@ exports.updateCustomer = async (req, res) => {
       return res.status(404).json({ message: "Customer not found." });
     }
 
-    return res
-      .status(200)
-      .json({
-        message: "Customer updated successfully.",
-        customer: result.rows[0],
-      });
+    return res.status(200).json({
+      message: "Customer updated successfully.",
+      customer: result.rows[0],
+    });
   } catch (error) {
     return res
       .status(500)
@@ -293,12 +318,10 @@ exports.createContact = async (req, res) => {
       ],
     );
 
-    return res
-      .status(201)
-      .json({
-        message: "Contact added successfully.",
-        contact: result.rows[0],
-      });
+    return res.status(201).json({
+      message: "Contact added successfully.",
+      contact: result.rows[0],
+    });
   } catch (error) {
     return res
       .status(500)
@@ -361,12 +384,10 @@ exports.updateContact = async (req, res) => {
       [contactId, contactName, phone, email, contactRole, isPrimary],
     );
     await client.query("COMMIT");
-    return res
-      .status(200)
-      .json({
-        message: "Contact updated successfully.",
-        contact: result.rows[0],
-      });
+    return res.status(200).json({
+      message: "Contact updated successfully.",
+      contact: result.rows[0],
+    });
   } catch (error) {
     if (client) {
       try {
@@ -467,6 +488,7 @@ exports.createFee = async (req, res) => {
 exports.generateMonthlyFees = async (req, res) => {
   let client;
   try {
+    await ensureFeeGenerationExclusions();
     client = await db.connect();
     await client.query("BEGIN");
     await client.query(`
@@ -503,6 +525,14 @@ exports.generateMonthlyFees = async (req, res) => {
             AND current_fee.description = previous_fee.description
             AND current_fee.issued_on >= month_window.month_start
             AND current_fee.issued_on < month_window.month_start + INTERVAL '1 month'
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM arcade_fee_generation_exclusions exclusion
+          WHERE exclusion.customer_id = previous_fee.customer_id
+            AND exclusion.description = previous_fee.description
+            AND exclusion.amount = previous_fee.amount
+            AND exclusion.issued_month = month_window.month_start
         )
       RETURNING id
     `);
@@ -579,29 +609,55 @@ exports.deleteFee = async (req, res) => {
     return res.status(400).json({ message: "A valid fee ID is required." });
   }
 
+  let client;
   try {
-    const result = await db.query(
+    await ensureFeeGenerationExclusions();
+    client = await db.connect();
+    await client.query("BEGIN");
+    const result = await client.query(
       `DELETE FROM arcade_fees f
        USING arcade_customers c
        WHERE f.id = $1 AND c.id = f.customer_id
-       RETURNING f.id`,
+       RETURNING f.customer_id, f.description, f.amount, f.issued_on, f.notes`,
       [feeId],
     );
     if (result.rowCount === 0) {
+      await client.query("ROLLBACK");
       return res.status(404).json({ message: "Fee not found." });
     }
+    const deletedFee = result.rows[0];
+    await client.query(
+      `INSERT INTO arcade_fee_generation_exclusions
+         (customer_id, description, amount, issued_month, notes)
+       VALUES ($1, $2, $3, date_trunc('month', $4::date)::date, $5)`,
+      [
+        deletedFee.customer_id,
+        deletedFee.description,
+        deletedFee.amount,
+        deletedFee.issued_on,
+        deletedFee.notes,
+      ],
+    );
+    await client.query("COMMIT");
     return res.status(200).json({ message: "Fee deleted successfully." });
   } catch (error) {
+    if (client) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("Unable to roll back fee deletion:", rollbackError);
+      }
+    }
     if (error.code === "23503") {
-      return res
-        .status(409)
-        .json({
-          message: "This fee has payment allocations and cannot be deleted.",
-        });
+      return res.status(409).json({
+        message: "This fee has payment allocations and cannot be deleted.",
+      });
     }
     return res
       .status(500)
       .json({ message: error.message || "Unable to delete fee." });
+  } finally {
+    client?.release();
   }
 };
 
@@ -619,11 +675,9 @@ exports.createPayment = async (req, res) => {
     }
 
     if (!allowedPaymentMethods(req.entity).includes(paymentMethod)) {
-      return res
-        .status(400)
-        .json({
-          message: `Payment method must be one of: ${allowedPaymentMethods(req.entity).join(", ")}.`,
-        });
+      return res.status(400).json({
+        message: `Payment method must be one of: ${allowedPaymentMethods(req.entity).join(", ")}.`,
+      });
     }
 
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -801,11 +855,9 @@ exports.updatePayment = async (req, res) => {
       .json({ message: "Payment amount must be greater than zero." });
   }
   if (!allowedPaymentMethods(req.entity).includes(paymentMethod)) {
-    return res
-      .status(400)
-      .json({
-        message: `Payment method must be one of: ${allowedPaymentMethods(req.entity).join(", ")}.`,
-      });
+    return res.status(400).json({
+      message: `Payment method must be one of: ${allowedPaymentMethods(req.entity).join(", ")}.`,
+    });
   }
 
   try {
@@ -928,13 +980,11 @@ exports.updatePayment = async (req, res) => {
       [paymentId, invoiceNumber, invoicePath],
     );
     await client.query("COMMIT");
-    return res
-      .status(200)
-      .json({
-        message: "Payment updated successfully.",
-        payment: { ...payment, invoice_path: invoicePath },
-        allocations: validatedAllocations,
-      });
+    return res.status(200).json({
+      message: "Payment updated successfully.",
+      payment: { ...payment, invoice_path: invoicePath },
+      allocations: validatedAllocations,
+    });
   } catch (error) {
     if (client) await client.query("ROLLBACK").catch(() => {});
     return res
@@ -1009,11 +1059,9 @@ exports.createHourlyFeePayment = async (req, res) => {
     return res.status(400).json({ message: "Enter a valid payment date." });
   }
   if (!allowedPaymentMethods(req.entity).includes(paymentMethod)) {
-    return res
-      .status(400)
-      .json({
-        message: `Choose one of: ${allowedPaymentMethods(req.entity).join(", ")}.`,
-      });
+    return res.status(400).json({
+      message: `Choose one of: ${allowedPaymentMethods(req.entity).join(", ")}.`,
+    });
   }
   if (!Number.isInteger(hours) || hours <= 0 || hours > 10000) {
     return res
@@ -1070,20 +1118,16 @@ exports.createSparklesDailyPayment = async (req, res) => {
        RETURNING id, payment_date, amount_cash, amount_card`,
       [payment.paymentDate, payment.amountCash, payment.amountCard],
     );
-    return res
-      .status(201)
-      .json({
-        message: "Sparkles daily payment recorded.",
-        payment: result.rows[0],
-      });
+    return res.status(201).json({
+      message: "Sparkles daily payment recorded.",
+      payment: result.rows[0],
+    });
   } catch (error) {
     if (error.code === "23505") {
-      return res
-        .status(409)
-        .json({
-          message:
-            "A Sparkles payment for this date already exists. Edit that record instead.",
-        });
+      return res.status(409).json({
+        message:
+          "A Sparkles payment for this date already exists. Edit that record instead.",
+      });
     }
     return res
       .status(500)
@@ -1111,12 +1155,10 @@ exports.updateSparklesDailyPayment = async (req, res) => {
     if (!result.rowCount) {
       return res.status(404).json({ message: "Sparkles payment not found." });
     }
-    return res
-      .status(200)
-      .json({
-        message: "Sparkles daily payment updated.",
-        payment: result.rows[0],
-      });
+    return res.status(200).json({
+      message: "Sparkles daily payment updated.",
+      payment: result.rows[0],
+    });
   } catch (error) {
     if (error.code === "23505") {
       return res
@@ -1500,10 +1542,8 @@ exports.getDashboardStats = async (req, res) => {
       profit_loss: profitLoss.rows,
     });
   } catch (error) {
-    return res
-      .status(500)
-      .json({
-        message: error.message || "Unable to load dashboard statistics.",
-      });
+    return res.status(500).json({
+      message: error.message || "Unable to load dashboard statistics.",
+    });
   }
 };
